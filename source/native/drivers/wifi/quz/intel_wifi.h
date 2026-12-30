@@ -3,46 +3,44 @@
 #include <stdint.h>
 #include <stddef.h>
 
-namespace intel_wifi
-{
+#include <stdbool.h>
 // Other A0F0 functions can have a different radio.
-inline bool matches(const uint32_t (&cfg)[16])
+static inline bool matches(const uint32_t cfg[12])
 {
     return cfg[0] == 0xa0f08086 && cfg[2] == 0x02800020 && !(cfg[3] & 0x007f0000) &&
            cfg[11] == 0x42a48086;
 }
 
 // Linux v6.12 iwlwifi: iwl-csr.h, iwl-config.h, pcie/drv.c and cfg/22000.c.
-constexpr unsigned control = 0x24, revision = 0x28, radio = 0x9c;
+static const unsigned control = 0x24, revision = 0x28, radio = 0x9c;
 // iwlwifi v6.12 fw/file.h, pcie/ctxt-info.c. Offsets refer to the immutable TLV image.
-constexpr size_t firmwareBytes = 1322980;
-struct Firmware
+enum { firmwareBytes = 1322980 };
+typedef struct Firmware
 {
     struct Section
     {
         uint32_t offset, size;
-    };
-    Section sections[3][64];
+    } sections[3][64];
     unsigned count[3];
-};
-inline uint32_t little32(const uint8_t *p)
+} Firmware;
+static inline uint32_t little32(const uint8_t *p)
 {
-    return p[0] | (p[1] << 8) | (p[2] << 16) | (uint32_t(p[3]) << 24);
+    return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)(p[3]) << 24);
 }
-inline bool parse_firmware(const uint8_t *data, size_t size, Firmware &out)
+static inline bool parse_firmware(const uint8_t *data, size_t size, Firmware *out)
 {
-    out = {};
+    *out = (Firmware){0};
     if (!data || size != firmwareBytes || little32(data) || little32(data + 4) != 0x0a4c5749 ||
         little32(data + 72) != 77 || little32(data + 76) != 0xb405f9d4)
         return false;
-    Firmware parsed{};
-    unsigned group = 0, totals[3]{};
+    Firmware parsed = {0};
+    unsigned group = 0, totals[3] = {0};
     bool version = false, cpus = false, paging = false;
     for (size_t pos = 88; pos < size;)
     {
         if (size - pos < 8)
             return false;
-        auto type = little32(data + pos), len = little32(data + pos + 4);
+        uint32_t type = little32(data + pos), len = little32(data + pos + 4);
         pos += 8;
         if (len > size - pos)
             return false;
@@ -55,16 +53,16 @@ inline bool parse_firmware(const uint8_t *data, size_t size, Firmware &out)
         }
         if (type == 27 || type == 32)
         {
-            bool &seen = type == 27 ? cpus : paging;
-            if (seen || len != 4 || little32(p) != (type == 27 ? 2u : 0x92000u))
+            bool *seen = type == 27 ? &cpus : &paging;
+            if (*seen || len != 4 || little32(p) != (type == 27 ? 2u : 0x92000u))
                 return false;
-            seen = true;
+            *seen = true;
         }
         if (type == 19)
         {
             if (len <= 4 || len > 32772)
                 return false;
-            auto addr = little32(p);
+            uint32_t addr = little32(p);
             if (addr == 0xffffcccc || addr == 0xaaaabbbb)
             {
                 if (group != (addr == 0xffffcccc ? 0u : 1u) || len != 8 || little32(p + 4))
@@ -75,7 +73,7 @@ inline bool parse_firmware(const uint8_t *data, size_t size, Firmware &out)
             {
                 if (parsed.count[group] >= 64)
                     return false;
-                parsed.sections[group][parsed.count[group]++] = {uint32_t(pos + 4), len - 4};
+                parsed.sections[group][parsed.count[group]++] = (struct Section){(uint32_t)(pos + 4), len - 4};
                 totals[group] += len - 4;
             }
         }
@@ -86,8 +84,6 @@ inline bool parse_firmware(const uint8_t *data, size_t size, Firmware &out)
     if (!version || !cpus || !paging || parsed.count[0] != 12 || parsed.count[1] != 14 ||
         parsed.count[2] != 20 || totals[0] != 325520 || totals[1] != 380036 || totals[2] != 599672)
         return false;
-    out = parsed;
+    *out = parsed;
     return true;
-}
-
 }

@@ -95,26 +95,29 @@ static int write_new(EFI_FILE_HANDLE root,CHAR16 *path,const void *bytes,UINTN s
 
 #include "disk/target.h"
 enum { INSTALL_WALL_BYTES=1920*1080*4 };
-typedef struct {BaseSystem base;UINT8 *app,*wall;} InstallMedia;
+typedef struct {BaseSystem base;UINT8 *app,*wall,*quz;} InstallMedia;
 static int install_load(EFI_LOADED_IMAGE *src,InstallMedia *m){
     UINTN n;
     return read_bounded(src,BOOT_FILE,&m->app,512,SYSTEM_MAX,&n)==1&&
            system_base(src,m->app,n,&m->base)&&setup_loadable(src,m->app,n)&&
+           quz_read(src,&m->quz)>=0&&
            read_bounded(src,PLATFORM_WALLPAPER,&m->wall,INSTALL_WALL_BYTES,INSTALL_WALL_BYTES,&n)>=0;
 }
 static void install_free(InstallMedia *m){
     if(m->app)FreePool(m->app);
+    if(m->quz)FreePool(m->quz);
     if(m->wall)FreePool(m->wall);
 }
 // One ordered manifest. A directory has no payload, and the boot file is last.
 static const char *install_publish(const InstallMedia *m,const NativeProfile *profile,
                                    EFI_FILE_HANDLE root,InstallSink *sink,UINT8 *scratch){
-    InstallFile files[10]={
+    InstallFile files[11]={
         {.path="0:\\workspace"},{.path="0:\\EFI"},{.path="0:\\EFI\\NativeOS"},{.path="0:\\EFI\\BOOT"},
         {"0:\\EFI\\NativeOS\\Volume.bin",profile,sizeof *profile},
         {"0:\\EFI\\NativeOS\\Base.bin",&m->base,sizeof m->base}
     };
     unsigned count=6;
+    if(m->quz)files[count++]=(InstallFile){"0:\\EFI\\NativeOS\\iwlwifi-QuZ-a0-jf-b0-77.ucode",m->quz,QUZ_BYTES};
     if(m->wall)files[count++]=(InstallFile){"0:\\EFI\\NativeOS\\Alpine.bgrx",m->wall,INSTALL_WALL_BYTES};
     if(seed_size)files[count++]=(InstallFile){"0:\\workspace\\native.cat",seed_data,seed_size};
     files[count]=(InstallFile){"0:\\EFI\\BOOT\\BOOTX64.EFI",m->app,m->base.bytes};

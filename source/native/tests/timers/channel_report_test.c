@@ -16,6 +16,10 @@ static struct { EngineChannel channel[2]; } hd;
 static struct { EngineChannel flip; } gpu;
 static XHost xhosts[1];
 static unsigned xhost_count;
+#include "drivers/wifi/quz/channels.h"
+EngineChannel quz_channels[Q_COUNT];
+static int *radio_device;
+static struct { int *dev; } quz;
 #include "services/reports/channels.h"
 
 static char buffer[1024];
@@ -44,6 +48,21 @@ int main(void){
         channel_report(&r,"NVMe");
         assert(r.n==i&&!memcmp(dst,buffer,i)&&dst[i]==0xaa);
     }
+    int device;
+    assert(channel_begin(&iwl_rx,0));
+    snapshot("NVMe");
+    assert(strstr(buffer,"  Wi-Fi  1 / 0"));
+    radio_device=quz.dev=&device;
+    assert(channel_begin(quz_channels+Q_RX,0));
+    assert(channel_begin(quz_channels+Q_TX,10));
+    snapshot("NVMe");
+    assert(strstr(buffer,"  Wi-Fi  2 / 0"));
+    quz_cancel_channels();
+    snapshot("NVMe");
+    assert(strstr(buffer,"  Wi-Fi  0 / 2"));
+    quz_idle_channels();
+    snapshot("NVMe");
+    assert(strstr(buffer,"  Wi-Fi  0 / 0"));
     puts("PASS DMA report for core channels and short buffers");
     return 0;
 }

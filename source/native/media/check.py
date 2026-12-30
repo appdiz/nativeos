@@ -251,6 +251,8 @@ def check(root):
         g.expect("Install verified",timeout=45)
         g.screen("installed-ok")
         g.quit()
+    if firmware := os.environ.get("NATIVE_QUZ_FIRMWARE"):
+        assert run("mtype","-i",vol,"::EFI/NativeOS/iwlwifi-QuZ-a0-jf-b0-77.ucode")==pathlib.Path(firmware).read_bytes()
     assert run("mtype","-i",vol,"::EFI/BOOT/BOOTX64.EFI")==iso.with_name("native.efi").read_bytes()
     assert run("mtype","-i",vol,"::workspace/native.cat")==pathlib.Path("packages/seed/native.cat").read_bytes()
     assert len(run("mtype","-i",vol,"::EFI/NativeOS/Volume.bin"))==56

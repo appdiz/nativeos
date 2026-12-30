@@ -1,6 +1,5 @@
 #include <assert.h>
 #include <stdio.h>
-#define NATIVE_QUZ 1
 #include "native.c"
 
 static unsigned turns,discoveries,paint,timers_due,ethernet;
@@ -10,11 +9,11 @@ static int progress(void *ctx,Engine *e){
     return *n==100?IO_DONE:IO_PENDING;
 }
 static int parked(IoRequest *wait){
-    assert(wait->cap==ticks_us(100));
+    assert(wait->cap==UINT64_MAX);
     Engine e={*(UINT64 *)wait->ctx-1,UINT64_MAX};
     assert(io_resume(wait,&e)==IO_PENDING&&e.delay==1);
     io_advance(&e);
-    e.now++;
+    wifi_irqs++;
     turns++;
     return io_resume(wait,&e);
 }
@@ -51,19 +50,19 @@ int main(void){
     assert(io_submit(jobs+1,progress,&timers_due,&timers_due));
     assert(io_submit(jobs+2,progress,&ethernet,&ethernet));
     io_park=parked;quz.deadline=ticks()+hz;
-    for(int i=0;i<100;i++)assert(!quz_wait(100));
+    for(int i=0;i<100;i++)assert(quz_event(ticks()+hz/2)==IO_DONE);
     assert(paint==100&&timers_due==100&&ethernet==100&&!io_work);
     quz.deadline=ticks()-1;
-    assert(quz_wait(100)&&turns==100);
+    assert(quz_event(ticks()+hz)==IO_TIMEOUT&&turns==100);
     quz.deadline=ticks()+hz;
     radio_disconnect();
-    assert(radio_cancel&&quz_wait(100)&&turns==100&&!radio_idle(NULL)&&!stopped);
+    assert(radio_cancel&&quz_event(ticks()+hz)==IO_FAILED&&turns==100&&!radio_idle(NULL)&&!stopped);
     radio_task.run=NULL;
     radio_disconnect();
     assert(!radio_cancel&&!wifi.scanning&&stopped==1);
     sta.phase=STA_UP;wifi.scanning=1;
     radio_stop();radio_stop();
     assert(stopped==2&&sta.phase==STA_IDLE&&!wifi.scanning&&radio_closing);
-    puts("PASS bounded QuZ wait with mock UI, timer and Ethernet owners, Wi-Fi lease with/without cable");
+    puts("PASS QuZ IRQ dispatch with mock UI, timer and Ethernet owners, Wi-Fi lease with/without cable");
     puts("PASS PCI ownership, failed probe, second adapter, scan cancellation and idempotent shutdown");
 }

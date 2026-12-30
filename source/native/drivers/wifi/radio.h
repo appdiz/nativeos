@@ -13,9 +13,7 @@ static const RadioDriver *radio;
 static Device *radio_device;
 static int radio_cancel;
 #include "iwl8265.h"
-#ifdef NATIVE_QUZ
 #include "quz/native.h"
-#endif
 static int radio_owns(const Device *d){
     return d&&(wifi.dev==d||(radio_device&&radio_device->key==d->key));
 }
@@ -28,9 +26,7 @@ static int radio_bind(const RadioDriver *driver,Device *d){
 static void wifi_probe(void){
     static const RadioDriver drivers[]={
         {0x24fd8086,"Intel 8265",iwl_probe,iwl_load,sta_select,wifi_quiesce,sta_send,wifi_service},
-#ifdef NATIVE_QUZ
         {0xa0f08086,"Intel QuZ",quz_probe,quz_load,quz_join,quz_stop,quz_queue,quz_service},
-#endif
     };
     if(radio_device)return;
     for(unsigned i=0;i<device_count;i++){

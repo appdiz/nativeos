@@ -12,9 +12,9 @@ From the repository root, build a Live ISO with the firmware on its EFI partitio
 NATIVE_QUZ_FIRMWARE=/path/to/iwlwifi-QuZ-a0-jf-b0-77.ucode bash source/native/build.sh
 ```
 
-Without this option the ISO contains the driver only. For installed systems place the file in `/workspace/firmware/` or in `/EFI/NativeOS/` on the installed EFI partition. The EFI file takes priority. The installer does not copy optional firmware from the ISO. Reboot after changing the EFI file.
+Without this option the ISO contains the driver only. For installed systems place the file in `/workspace/firmware/` or in `/EFI/NativeOS/` on the installed EFI partition. The EFI file takes priority. The installer verifies and copies optional firmware to the target EFI volume before publishing the boot file. Reboot after changing the EFI file.
 
-The C driver owns PCI, DMA, task scheduling and the station. Only the portable build compiles the QuZ command transport with G++ (C++17, freestanding, no exceptions or RTTI). Set `NATIVE_QUZ=0` to build without it. No paired loader, Windows client or saved profile is required.
+The C driver owns PCI, DMA, task scheduling and the station. The standard GCC build includes the freestanding C transport. No paired loader, Windows client or saved profile is required.
 
 ## Connect and verify
 
@@ -24,6 +24,8 @@ Check for a DHCP address, then verify ARP and ping from a peer on the same netwo
 
 ## Scheduling and shutdown
 
-The transport has no validated MSI route. Its register waits yield through Native's radio task and engine deadlines (10 or 100 microseconds for polling, 6 milliseconds for reset). A 45-second deadline bounds startup in addition to command-specific limits. Connected RX uses a 20 ms fallback. The 8265 retains its IRQ path. Both drivers use Native's WPA2 primitives, station lease handling, ARP and ICMP. At expiry the station reacquires DHCP over the associated link, with five attempts per phase. The wired lease remains independent.
+The driver requires a conventional MSI vector with address and data readback. MSI-X-only routing is unsupported. The handler increments the Native Wi-Fi interrupt sequence. Foreground work checks the cause and handles up to eight RX descriptors per batch. QuZ uses no periodic receive timer. Startup has a 45 second cap and separate command and association deadlines. DHCP and lease expiry use the station deadlines.
 
-Power transitions fence new requests and drain the task. A stop asks the controller to halt and disables bus mastering before freeing DMA. An unconfirmed stop retains the allocation until reboot.
+The ownership latch, INIT_DONE and MAC access do not have a validated ready interrupt here. The driver checks each once and fails closed if the controller needs more time. The 6 ms reset settling interval follows the existing Intel driver. A successful route installation does not prove delivery on hardware.
+
+The dma report selects the bound adapter. QuZ tracks firmware, command, RX stream and TX channels independently. A data submission has a 750 ms deadline. Expiry takes the link offline and cancels outstanding channels. Only a verified controller halt, bus-master disable and reset permit DMA reuse. An unconfirmed stop quarantines pages until reboot. The shared DMA32 allocator checks the active cache policy. The additional inherited mapping check is required even when Native has no private page tables.

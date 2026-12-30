@@ -1,3 +1,14 @@
+static int quz_read(EFI_LOADED_IMAGE *src,UINT8 **image){
+    UINTN n=0;
+    int status=read_bounded(src,L"\\EFI\\NativeOS\\iwlwifi-QuZ-a0-jf-b0-77.ucode",
+                            image,QUZ_BYTES,QUZ_BYTES,&n);
+    if(status==1&&!quz_valid(*image,n)){
+        FreePool(*image);
+        *image=NULL;
+        return BOOT_IO;
+    }
+    return status;
+}
 #include "clock_calibration.h"
 #ifdef NATIVE_PORTABLE
 // Prefer compact code for the one-time installer and release menus.
@@ -43,14 +54,12 @@ EFI_STATUS efi_main(EFI_HANDLE image,EFI_SYSTEM_TABLE *sys){
     canvas_init((UINT32 *)(UINTN)frames);
     unsigned wall_pages=desktop_wallpaper(loaded);
     boot_clock_mark(&calibration,0);
-#ifdef NATIVE_QUZ
-    UINTN firmware_bytes=0;
-    read_bounded(loaded,L"\\EFI\\NativeOS\\iwlwifi-QuZ-a0-jf-b0-77.ucode",
-                 &quz_firmware,QUZ_BYTES,QUZ_BYTES,&firmware_bytes);
-#endif
     provisioned=read_keys(installed);
     if(installed)storage_prepare(installed);
     visit_pci(pci_firmware);
+    unsigned firmware_pages=0;
+    if(quz_present()&&quz_read(loaded,&quz_firmware)==1)
+        firmware_pages=(QUZ_BYTES+4095)/4096;
     boot_clock_mark(&calibration,1);
     if(!hz)return EFI_DEVICE_ERROR;
     speed_prepare();
@@ -61,7 +70,7 @@ EFI_STATUS efi_main(EFI_HANDLE image,EFI_SYSTEM_TABLE *sys){
     zero((UINT8 *)ring,sizeof(Area));
     // Explicit Native allocations only. Do not charge firmware reservations
     // or hardware address holes as RAM consumed by Native.
-    boot_pages=wall_pages+(canvas_bytes()+4095)/4096+sizeof(Area)/4096+
+    boot_pages=firmware_pages+wall_pages+(canvas_bytes()+4095)/4096+sizeof(Area)/4096+
                (loaded?(loaded->ImageSize+4095)/4096:0)+
                (nv.dma?sizeof(*nv.dma)/4096:0)+(speed_pages[2]?3:0);
     EFI_MEMORY_DESCRIPTOR *map=NULL;

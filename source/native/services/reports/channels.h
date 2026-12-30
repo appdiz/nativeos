@@ -30,10 +30,14 @@ static void channel_report(Report *r,const char *storage){
     }
     count_channel(n+HDA,hd.channel);
     count_channel(n+HDA,hd.channel+1);
-    count_channel(n+RADIO,&iwl_rx);
-    count_channel(n+RADIO,&iwl_tx);
-    count_channel(n+RADIO,&iwl_request);
-    count_channel(n+RADIO,&iwl_pages);
+    if(radio_device&&radio_device==quz.dev){
+        for(unsigned i=0;i<Q_COUNT;i++)count_channel(n+RADIO,quz_channels+i);
+    }else{
+        count_channel(n+RADIO,&iwl_rx);
+        count_channel(n+RADIO,&iwl_tx);
+        count_channel(n+RADIO,&iwl_request);
+        count_channel(n+RADIO,&iwl_pages);
+    }
     count_channel(n+FLIP,&gpu.flip);
     SAY("Core 0 DMA channels | live / draining\r\n");
     for(unsigned i=0;i<COUNT;i++){
