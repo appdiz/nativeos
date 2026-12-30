@@ -30,7 +30,7 @@ enum { DRAG_NONE,DRAG_MOVE,DRAG_SIZE,DRAG_SCROLL,DRAG_LEVEL,DRAG_MONITOR };
 #include "../apps/catalog.h"
 #include "blank_options.h"
 enum { WIN_MINIMIZE,WIN_MAXIMIZE,WIN_CLOSE };
-static const char sections[SECTIONS][16]={"System","Display","Network","Storage","Processor","USB","Sound","Wi-Fi","Device Manager","About","Mouse","Keyboard"};
+static const char sections[SECTIONS][16]={"System","Display","Network","Storage","Processor","USB","Sound","Wi-Fi","Device Manager","About"};
 static struct {
     Window windows[APPS];
     int order[APPS],tab,menu,menu_x,menu_y,item,drag,owner,grab_x,grab_y,buttons;
@@ -87,11 +87,10 @@ static void desktop_draw(void);
 static void desktop_start(void);
 static unsigned long long ui_ms(void);
 static const char *ui_wifi_status(void);
-static int ui_wifi_can_join(void);
 static int ui_wifi_busy(void);
 static void ui_wifi_stop(void);
-static int ui_wifi_join(const char name[33],const char password[64],const char *master);
-static int ui_wifi_profile(const char *master,int forget);
+static int ui_wifi_join(const char *,const char *);
+static void wireless_cancel(void);
 static void ui_metrics(void);
 static int ui_keys(char *out);
 static int ui_diagnostic(unsigned code,unsigned char *buf,unsigned cap);

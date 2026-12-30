@@ -35,6 +35,10 @@ mkdir "$tmp/iso"
 # Allow 256 KiB for both FATs, directories, the catalogue and update record.
 wall=${NATIVE_WALLPAPER:-build/Alpine.bgrx}
 payload=$(stat -c %s "$out/native.efi")
+if [[ -n ${NATIVE_QUZ_FIRMWARE:-} ]]; then
+    test "$(sha256sum < "${NATIVE_QUZ_FIRMWARE:-}" | cut -d' ' -f1)" = 9bcef13f878c4d3310281fb155c409a8c0ae236a689fa7c7810bce225c88650d || { echo "Invalid QuZ API 77 firmware" >&2; exit 1; }
+    payload=$((payload+1322980))
+fi
 if [[ -f "$wall" ]]; then
     [[ $(stat -c %s "$wall") == 8294400 ]]
     payload=$((payload+8294400))
@@ -47,6 +51,9 @@ mcopy -i "$img" "$out/native.efi" ::EFI/BOOT/BOOTX64.EFI
 if [[ -n ${NATIVE_UPDATE_MANIFEST:-} ]]; then
     python3 -B media/update.py verify "$out/native.efi" "$NATIVE_UPDATE_MANIFEST"
     mcopy -i "$img" "$NATIVE_UPDATE_MANIFEST" ::EFI/NativeOS/Update.sig
+fi
+if [[ -n ${NATIVE_QUZ_FIRMWARE:-} ]]; then
+    mcopy -i "$img" "$NATIVE_QUZ_FIRMWARE" ::EFI/NativeOS/iwlwifi-QuZ-a0-jf-b0-77.ucode
 fi
 mcopy -i "$img" packages/seed/native.cat ::EFI/NativeOS/Native.cat
 printf NATIVE21 > "$tmp/Live.txt"

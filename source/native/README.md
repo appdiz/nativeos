@@ -161,21 +161,7 @@ The [HD Audio driver](drivers/audio/hda.h) starts on first use. It queries the c
 
 The [stream engine](drivers/audio/stream.h) allocates 14 DMA32 pages shared across previews and microphone metering. The preview uses 8,192 stereo frames at 48 kHz with a silent tail. The input alternates between two 8 KiB buffers. Completion MSI wakes the event loop. A 20 ms deadline also checks progress during active streams. Idle audio has no scheduled work. The VM starts with memory decode disabled and checks that playback interrupts arrive, mute prevents playback and a microphone buffer completes before shutdown.
 
-## Wi-Fi
-
-[Radio selection](drivers/wifi/radio.h) chooses the first matching PCI controller that probes successfully. Settings and SSH share the join path. The [QuZ transport](drivers/wifi/quz/transport.cpp) adapts the ProjectOS firmware, scan, WPA2 and DHCP code to Native PCI and DMA lifetimes. It uses the existing Rust WPA2 primitives. It excludes the ProjectOS deployment service. QuZ uses synchronous scan and association followed by polling. Its packet path still needs physical validation.
-
-The [Linux ID subset](drivers/wifi/linux_ids.h) follows the [mt7921 PCI](https://github.com/torvalds/linux/blob/v6.12/drivers/net/wireless/mediatek/mt76/mt7921/pci.c) and [USB](https://github.com/torvalds/linux/blob/v6.12/drivers/net/wireless/mediatek/mt76/mt7921/usb.c) tables. No Linux modules are loaded. The experimental [MT7921 transport](drivers/wifi/mt7921/native.h) targets PCIe `14c3:7961` and `14c3:0608` and USB `0e8d:7961`, `3574:6211` and `0846:9060`. Intel takes priority, followed by the first matching USB device, then PCIe. Other MediaTek IDs are inventory only.
-
-Place the unmodified `WIFI_MT7961_patch_mcu_1_2_hdr.bin` and `WIFI_RAM_CODE_MT7961_1.bin` from Debian firmware-mediatek 20250410-2 in `/workspace/firmware/`. Native checks both SHA-256 digests. Set `MT7921_FW` to the directory containing the pair when running `bash check.sh` to exercise the real image parser in addition to mock MCU tests.
-
-On a test machine use `wifi scan` or Settings > Wi-Fi > R. Record the transport, status and whether a known nearby network appears. Repeat after reconnecting USB and with USB removed to exercise PCIe. A DMA quarantine requires a reboot. Physical operation is unverified. Scanning is synchronous and may pause the UI. MediaTek association, WPA2, automatic reconnect and IP traffic are unimplemented.
-
-**Saved connection.** One optional [profile](ui/adapters/wifi_profile.h) stores the SSID and PMK under AES-256-CCM with a fresh salt and nonce. Argon2id derives the profile key from the master password. A compatible TPM can wrap the key with AES-KW during profile creation. The [UEFI TCG2 adapter](boot/wifi_efi.h) uses transient TPM objects with a SHA-256 PCR 4 and 7 policy. It skips machines with owner authorization set or missing measurements. A different boot image or machine can require the master password. Recreate the profile to enroll a new machine. Protect the boot media and keep the master password private. Deleting the file does not sanitize flash storage.
-
-**Tests.** Run `bash check.sh` with `QUZ_IMAGE` and `IWL_IMAGE` set to absolute firmware paths. Run `bash check-tpm.sh` with swtpm installed and `cargo test --locked --release --manifest-path services/console/Cargo.toml --test wifi`. Physical acceptance requires a scan, WPA2 association, DHCP, ARP and a ping on each target with Ethernet disconnected, followed by a reboot and profile recovery check.
-
-### Intel 8265
+## Intel 8265
 
 The [PCIe driver](drivers/wifi/iwl8265.h) targets 8086:24fd. It uses a 256-entry receive ring, transmit descriptor rings, a status area and a 128 KiB staging buffer for the [Intel firmware](https://wireless.docs.kernel.org/en/latest/en/users/drivers/iwlwifi/core_release.html). The firmware is distributed separately. Set `IWL_IMAGE` to its absolute path for the optional [parser test](tests/network/iwl_test.c). The driver starts the API 36 INIT image and uses the device calibration records for the separate runtime image. It stops bus mastering before returning pages to the allocator and retains the pages if the adapter does not acknowledge a stop.
 
@@ -189,11 +175,7 @@ The driver intersects the firmware and hardware antenna masks before sending PHY
 
 The [station driver](drivers/wifi/station.h) binds a single 20 MHz infrastructure station to an explicitly selected visible WPA2 network. It uses queue 5, a session-local MAC and eight owned TX pages. [WPA2](drivers/wifi/wpa.h) uses [RustCrypto](services/console/src/wifi.rs) for the SHA1 descriptor-v2 handshake, AES key unwrap and CCMP. The SSH exec request `wifi join` accepts a 65-byte record consisting of a one-byte SSID length, a zero-padded 32-byte SSID field and the 32-byte network-specific PMK. Treat the PMK as a secret. Use binary stdin over the existing authenticated channel only. No persistent profile is created.
 
-The Wi-Fi lease has independent DHCP state. The console uses one IP at a time. Without wired connectivity the [wireless queues](network/wireless.h) copy protected station frames before the RX page is reused, then feed the existing TCP, SSH and SFTP services. Link loss closes the session. TPM-backed profiles retry after disconnect or lease expiry. In-place lease renewal, group rekey, roaming, WPA3 and mandatory protected management frames remain unsupported.
-
-The paired USB path uses a signed loader handoff. Only a writable FAT32 USB data volume with the matching Lab.id supplies /workspace and /efi. The loader checks Native.sig or the relevant slot signature before starting a child. Signed address announcements are discovery hints. OpenSSH still checks the paired host key.
-
-After building both menus and Motion.bin, use LAB_TEST_PAIRED=1 bash source/menu/check-update.sh for signed trial, invalid signature and fallback tests. Run bash source/native/check-wifi-usb.sh to boot a temporary signed Native and verify USB file access without an emulated NIC or NVMe. Use the OVMF variables from check-storage.sh. Physical Wi-Fi association, update throughput and recovery after a real restart still need testing.
+The Wi-Fi lease has independent DHCP state and only answers local ARP and ICMP echo. Ethernet retains SSH and SFTP. There is no automatic reconnect, lease renewal, group rekey, roaming, WPA3 or mandatory protected management frame support yet.
 
 ## Ethernet DMA
 

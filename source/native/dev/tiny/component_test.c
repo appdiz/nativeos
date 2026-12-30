@@ -16,7 +16,10 @@ static void ws_save_end(void){assert(held&&!opened);held=0;}
 static int volume_space(unsigned i,uint64_t *total,uint64_t *available){
     assert(!i);*total=1<<20;*available=full?sizeof disk-1:*total;return 1;
 }
-static uint64_t pages_get(unsigned n,int flags);
+static uint64_t pages_get(unsigned n,int flags){
+    assert(!flags&&n==(TINY_PACKAGE_BYTES+4095)/4096);
+    return (uintptr_t)malloc(n*4096);
+}
 static void pages_put(uint64_t addr){free((void *)(uintptr_t)addr);}
 // Check both the pinned digest selection and the exact bytes passed to it.
 static int firmware_sha256(const uint8_t *data,uintptr_t n,const uint8_t *pin){
@@ -49,10 +52,6 @@ static int ws_change(unsigned op,const char *path,const char *to){
 }
 static int store_action(unsigned index,unsigned op);
 #include "packages/compiler.h"
-static uint64_t pages_get(unsigned n,int flags){
-    assert(!flags&&(n==(TINY_PACKAGE_BYTES+4095)/4096||n==(TINY_PREVIOUS_BYTES+4095)/4096));
-    return (uintptr_t)malloc(n*4096);
-}
 static int ws_stat(const char *path,unsigned h,unsigned *a){
     if(missing)return 4;
     int dir=path&&!strcmp(path,TINY_DIR);

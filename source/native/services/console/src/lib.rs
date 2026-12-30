@@ -11,29 +11,7 @@ use offload::offload;
 mod telemetry;
 use telemetry::Reading;
 mod wifi;
-mod enroll;
 
-// Fixed-domain address notice. The watcher still verifies the SSH host key.
-#[no_mangle]
-pub extern "C" fn lab_wifi_notice(seed: &[u8; 32], ip: u32, packet: &mut [u8; 76]) {
-    use zssh::ed25519_dalek::Signer;
-    packet[..8].copy_from_slice(b"LabWifi1");
-    packet[8..12].copy_from_slice(&ip.to_be_bytes());
-    let signature = SigningKey::from_bytes(seed).sign(&packet[..12]);
-    packet[12..].copy_from_slice(&signature.to_bytes());
-}
-
-// The paired USB loader pins the workstation signing key in the measured menu.
-#[no_mangle]
-pub unsafe extern "C" fn lab_verify_image(key: &[u8; 32], sig: &[u8; 64], data: *const u8, size: usize) -> i32 {
-    use zssh::ed25519_dalek::Signature;
-    let Ok(key) = VerifyingKey::from_bytes(key) else { return 0 };
-    let image = unsafe { core::slice::from_raw_parts(data, size) };
-    key.verify_strict(image, &Signature::from_bytes(sig)).is_ok() as i32
-}
-
-// Reuse the SHA-256 implementation already linked by SSH. The caller
-// supplies a complete, readable buffer for the duration of this call.
 /// Hash before the timer engine and device dispatcher start.
 ///
 /// # Safety
@@ -104,8 +82,6 @@ unsafe extern "C" {
     fn lab_display(event: u32);
     fn lab_poweroff();
     fn lab_reboot();
-    fn lab_live(next:*const u8)->i32;
-    fn lab_dell(commit:i32,id:*const u8)->i32;
     fn lab_can_reboot() -> i32;
     fn lab_fault() -> !;
 }
@@ -220,8 +196,6 @@ enum Power { Off, Reboot }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Command<'a> {
-    Live([u8;16]),
-    Dell(bool,[u8;16]),
     WifiJoin,
     SelectWifi(&'a [u8]),
     Board(u32),
@@ -242,19 +216,6 @@ enum Command<'a> {
 fn parse(s: &str) -> Command<'_> {
     match s.trim() {
         t if t == "store" || t.starts_with("store ") => store::parse(&t[5..]),
-        t if t.starts_with("dell ") && t.len()==38 && t.is_ascii() => {
-            let mut id=[0u8;16];
-            for (i,v) in id.iter_mut().enumerate(){
-                let Ok(byte)=u8::from_str_radix(&t[6+i*2..8+i*2],16) else{return Command::Unknown};
-                *v=byte;
-            }
-            match t.as_bytes()[5] {
-                b'L'=>Command::Live(id),
-                b'P'=>Command::Dell(false,id),
-                b'C'=>Command::Dell(true,id),
-                _=>Command::Unknown,
-            }
-        }
         "reboot" if unsafe { lab_can_reboot() } == 0 => Command::NoReset,
         "poweroff" => Command::Power(Power::Off),
         "reboot" => Command::Power(Power::Reboot),
@@ -410,14 +371,6 @@ async fn answer(cmd: Command<'_>, runnable: &core::cell::Cell<bool>, out: &mut R
     if unsafe { offload(|| lab_wifi_select(name.as_ptr(),name.len())) }.await!=0 {out.write_str("Checking selected WPA2 network. Use wifi for status.\r\n")}
     else {out.status=1;out.write_str("Radio busy or unavailable.\r\n")}
   },
-  Command::Live(id)=>{
-    if unsafe {offload(|| lab_live(id.as_ptr()))}.await==1 {out.write_str("LiveQueued1\r\n")}
-    else {out.status=1;out.write_str("LiveRejected1\r\n")}
-  },
-  Command::Dell(commit,id)=>{
-    if unsafe {offload(|| lab_dell(commit as i32,id.as_ptr()))}.await==1 {out.write_str("DellAccepted1\r\n")}
-    else {out.status=1;out.write_str("DellRejected1\r\n")}
-  },
   Command::Board(code)=>{board_reply(code,out,runnable).await;Ok(())},
   Command::Store(index,op)=>{store::answer(index,op,out).await;Ok(())},
   Command::Core(..)|Command::Read(_)|Command::Freq(_)=>telemetry::answer(cmd,out).await,
@@ -504,7 +457,6 @@ async fn serve<'a, 'b>(
         if let (false, Command::Power(action)) = (shell, cmd) { power.set(Some(action)); }
         let mut reply = Reply { bytes: [0; 8192], status: 0, len: 0 };
         answer(cmd, runnable, &mut reply).await;
-        if matches!(cmd,Command::Dell(false,_)) && reply.status==0 { power.set(Some(Power::Reboot)); }
         channel.write_all_stdout(&reply.bytes[..reply.len]).await?;
         if !shell {
             return channel.exit(if cmd == Command::Unknown { 127 } else { reply.status }).await;

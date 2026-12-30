@@ -1,8 +1,8 @@
 // One selection/caret per field. Clipboard contains only explicit local copies.
-typedef struct {unsigned pos,anchor,overwrite,accent;} Editor;
+typedef struct {unsigned pos,anchor,overwrite;} Editor;
 static char clipboard[8193];
 static void edit_reset(Editor *e,const char *s,int select){
-    e->pos=str_count(s);e->anchor=select?0:e->pos;e->overwrite=e->accent=0;
+    e->pos=str_count(s);e->anchor=select?0:e->pos;e->overwrite=0;
 }
 static unsigned word_edge(const char *s,unsigned at,int right){
     if(right){
@@ -16,12 +16,12 @@ static unsigned word_edge(const char *s,unsigned at,int right){
 }
 static unsigned line_edit(Editor *e,char *s,unsigned cap,int key,int mods){
     unsigned n=str_count(s);
-    if(e->pos>n||e->anchor>n)*e=(Editor){n,n,0,0};
+    if(e->pos>n||e->anchor>n)*e=(Editor){n,n,0};
     unsigned lo=e->pos,hi=e->anchor;
     if(lo>hi){lo=e->anchor;hi=e->pos;}
     int ctrl=mods&MOD_CTRL,shift=mods&MOD_SHIFT;
     if(mods&(MOD_ALT|MOD_GUI))return n;
-    if(ctrl&&key==HID_A){*e=(Editor){n,0,0,0};return n;}
+    if(ctrl&&key==HID_A){*e=(Editor){n,0,0};return n;}
     if(key==HID_HOME||key==HID_END||key==HID_RIGHT||key==HID_LEFT){
         if(key==HID_HOME)e->pos=0;
         else if(key==HID_END)e->pos=n;
@@ -34,25 +34,6 @@ static unsigned line_edit(Editor *e,char *s,unsigned cap,int key,int mods){
     }
     if(key==HID_INSERT&&!ctrl&&!shift){e->overwrite^=1;return n;}
     char ch[2]={hid_char(key,mods),0};
-    unsigned accent=e->accent;e->accent=0;
-    if(controls[5]&&!ctrl&&cap>512){
-        if(!accent&&(key==47||key==52||(shift&&key==35))){
-            e->accent=(unsigned char)ch[0];return n;
-        }
-        if(accent){
-            if(key==HID_BACKSPACE)return n;
-            static const unsigned char pairs[][3]={
-                {180,'a',225},{180,'e',233},{180,'i',237},{180,'o',243},{180,'u',250},
-                {96,'a',224},{'^','a',226},{'^','e',234},{'^','o',244},
-                {'~','a',227},{'~','o',245},{168,'u',252}};
-            if(ch[0]==' ')ch[0]=(char)accent;
-            else for(unsigned i=0;i<sizeof pairs/sizeof *pairs;i++){
-                if(accent==pairs[i][0]&&ch[0]>='A'&&ch[0]<='z'&&(ch[0]|32)==pairs[i][1]){
-                    ch[0]=(char)(pairs[i][2]-(ch[0]<'a'?32:0));break;
-                }
-            }
-        }
-    }
     const char *insert="";
     if(ctrl&&(key==HID_C||key==HID_X||key==HID_INSERT)){
         if(lo==hi)return n;
@@ -85,13 +66,13 @@ static unsigned line_edit(Editor *e,char *s,unsigned cap,int key,int mods){
 }
 // Draw selection and caret with the same advance metrics as the renderer.
 static int edit_advance(unsigned char c,int em){
-    unsigned g=text_glyph(c);
+    unsigned g=c<32||c>126?31:c-32;
     return glyph_face(g,em)->advance*(em>=11&&em<=14?1:em);
 }
 static void draw_edit(Editor e,const char *s,int x,int y,int end,int size,int active){
     int em=px(size),scale=dx(end)-dx(x)-5;
     unsigned n=str_count(s);
-    if(e.pos>n||e.anchor>n)e=(Editor){n,n,0,0};
+    if(e.pos>n||e.anchor>n)e=(Editor){n,n,0};
     int a=0,b=0;
     for(unsigned i=0;i<e.pos||i<e.anchor;i++){
         int advance=edit_advance(s[i],em);

@@ -41,7 +41,7 @@ static void sta_stop(const char *why){
     sta.keyed=0;
     wifi.status=why;
     sta.phase=STA_IDLE;
-    wifi_quiesce();
+    if(radio)radio->stop();
 }
 static int sta_context(unsigned aid){
     WlanEntry *a=&sta.ap;

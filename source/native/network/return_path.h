@@ -2,7 +2,6 @@
 // only when the stack accepts a SYN and emits its matching SYN-ACK. SSH
 // validates the key independently. Unrelated packets cannot change the hop.
 typedef struct {UINT32 ip;UINT16 port;UINT8 hop[6];} TcpPath;
-static const UINT8 *tcp_mac=mac;
 static TcpPath established[2],candidate_path;
 void lab_listen(void){
     established[0]=established[1]=(TcpPath){0};
@@ -16,7 +15,7 @@ void lab_keep_path(UINT32 ip,UINT16 port){
 }
 static int tcp_input(const UINT8 *rx,UINTN n){
     int len=ipv4(rx,n,6);
-    if(len<20||len>1480||!eq(rx,tcp_mac,6)||get32(rx+30)!=wired.addr||
+    if(len<20||len>1480||!eq(rx,mac,6)||get32(rx+30)!=wired.addr||
        be16(rx+36)!=2222||!rx[26]||rx[26]>=224)return 0;
     if((rx[47]&0x17)==2){
         candidate_path.ip=get32(rx+26);
@@ -43,6 +42,6 @@ static int tcp_output(UINT8 *tx,UINTN n){
         *path=candidate_path;
         candidate_path=(TcpPath){0};
     }
-    cp(tx,path->hop,6);cp(tx+6,tcp_mac,6);put16(tx+12,0x0800);
+    cp(tx,path->hop,6);cp(tx+6,mac,6);put16(tx+12,0x0800);
     return 1;
 }

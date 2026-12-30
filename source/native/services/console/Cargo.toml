@@ -14,8 +14,6 @@ opt-level = "s"
 lto = "fat"
 
 [dependencies]
-x25519-dalek = { version = "3.0", default-features = false }
-base64ct = { version = "1.8", default-features = false }
 sha2 = { version = "0.11", default-features = false }
 smoltcp = { version = "0.14", default-features = false, features = ["medium-ip", "proto-ipv4", "socket-tcp", "socket-dns"] }
 zssh = {path="vendor/zssh"}
@@ -27,7 +25,6 @@ aes = {version="0.8",default-features=false,features=["zeroize"]}
 aes-kw = {version="0.2",default-features=false}
 ccm = {version="0.5",default-features=false}
 hmac = {version="0.12",default-features=false}
-argon2 = {version="0.5",default-features=false,features=["zeroize"]}
 pbkdf2 = {version="0.12",default-features=false,features=["hmac"]}
 sha1 = {version="0.10",default-features=false}
 zeroize = {version="1.8",default-features=false}

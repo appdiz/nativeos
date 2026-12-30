@@ -4,8 +4,9 @@
 // The radio owns its RX ring until its entire command sequence finishes.
 // No stack or time read is needed when the radio is offline.
 static void radio_turn(UINT64 now,int foreground){
+    if(radio_cancel&&!radio_busy()){radio_disconnect();return;}
     if(!wifi.scanning||radio_busy()||wifi_delay(now,1)||io_busy(&wifi))return;
-    if(!task_start(&radio_task,&wifi,wifi_service))
+    if(radio&&!task_start(&radio_task,&wifi,radio->service)&&wifi.dev)
         wifi_drain(now,foreground);
 }
 static inline UINT64 radio_window(UINT64 now,UINT64 delay){
@@ -19,18 +20,12 @@ static inline UINT64 tcp_retry(UINT64 us){
 // The suspended caller retains the filesystem, any open host transfer
 // and its live stack. Background control must own independent resources.
 static int transport_ready(void){
-    return transport_step&&!rx_held&&!wireless.held&&!session_ended&&(bar||wireless.active);
+    return transport_step&&!rx_held&&!session_ended&&bar;
 }
 static unsigned io_dispatching;
 // A pending command can borrow TCP processing, never the SSH future.
 // Keep the first requested wake across unrelated device interrupts.
 static void transport_progress(Engine *e){
-    if(wireless.active){
-        if(wireless.rx.count||!transport_due||!tick_before(e->now,transport_due))
-            transport_due=e->now+ticks_us(transport_step(transport_arg));
-        engine_due(e,transport_due);
-        return;
-    }
     UINT64 irq=ether_irqs;
     if(!transport_due||!tick_before(e->now,transport_due)||irq!=transport_irq||
        (tx_blocked?!(ring->t[wr].flags&OWN):!(ring->r[rd].flags&OWN))){
@@ -68,7 +63,7 @@ static inline void device_advance(Engine *wait,void *owner,unsigned backlog){
             wait->delay=ha_delay(wait->now,wait->delay);
         }
     }else if(trial.due)gpu_service();
-    if(wifi.scanning&&owner!=&wifi&&(wait||!power_pending))
+    if((wifi.scanning||radio_cancel)&&owner!=&wifi&&(wait||!power_pending))
         radio_turn(wait?wait->now:ticks(),!wait);
     if(io_work){
         Engine local;
@@ -101,7 +96,6 @@ static UINT64 device_delay(UINT64 now,UINT64 delay,int reserve){
     if(!power_pending){
         delay=audio_delay(now,delay);
         delay=radio_window(now,delay);
-        if(quz.ip)delay=remaining(now,delay,quz.next);
     }else if(!power_active)delay=remaining(now,delay,power_deadline);
     return io_work?io_window(now,delay):delay;
 }

@@ -17,26 +17,6 @@ static int engine_dispatch(void){
     unsigned was_awake=timers.woke;
     int dispatched=timer_dispatch(ticks());
     if(dispatched==TIMER_WOKE)return 1;
-    if(dell_limit&&ticks()>=dell_limit&&!power_pending){
-        // One bounded record per failed paired trial, consumed by ProjectOS.
-        static int recorded;
-        if(!recorded&&paired_usb&&perf.trial&&RT&&RT->SetVariable){
-            recorded=1;
-            UINT8 record[192]={0};
-            Report report={record,0,sizeof record-3};
-            radio_report(&report,1);
-            if(report.n>=60&&enroll_offer(record+61)){
-                record[59]=' ';record[60]='K';report.n=189;
-            }
-            if(report.n==report.cap){record[report.n++]=13;record[report.n]=10;}
-            int irq=firmware_enter();
-            RT->SetVariable(L"DellRadio",&dell_guid,7,sizeof record,record);
-            firmware_leave(irq);
-        }
-        lab_reboot();
-    }
-    ps2_poll();
-    quz_service();wireless_progress();profile_commit();
     device_advance(NULL,NULL,0);
     if(!was_awake&&timers.woke)return 1;
     if(!power_active&&(pending_settings.due||power_pending)){
@@ -100,10 +80,8 @@ static UINT64 engine_delay(UINT64 now,UINT64 until,UINT64 lease_due){
 }
 // All core 0 waits, including suspended I/O, use the same IRQ path.
 static void engine_idle(UINT64 start,UINT64 delay,int network){
-    if(ps2.active)delay=remaining(start,delay,ps2.next);
-    if(dell_limit)delay=remaining(start,delay,dell_limit);
     if(!delay)return;
-    if(network&&!wireless.active){
+    if(network){
         delay=ether_delay(start,delay);
         // A latched status bit may need acknowledgement even when the last
         // RX descriptor has already returned to hardware.
@@ -155,7 +133,7 @@ int lab_service(int resume){
 }
 void lab_wait(uint64_t tcp_us){
     tcp_us=tcp_retry(tcp_us);
-    if(!tcp_us||(wireless.active&&wireless.rx.count&&wireless.tx.count<WLAN_QUEUE))return;
+    if(!tcp_us)return;
     UINT64 now=ticks(),tcp=now+ticks_us(tcp_us<1000000?tcp_us:1000000);
     tcp_due=tcp;
     UINT64 delay=engine_delay(now,tcp,lease_due);

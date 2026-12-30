@@ -1,4 +1,4 @@
-// ProjectOS QuZ firmware transport. Native owns all PCI, storage and DMA lifetimes.
+// QuZ firmware transport adapted from ProjectOS. Native owns all PCI, storage and DMA lifetimes.
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -6,11 +6,11 @@ extern "C" {
 int quz_bus(int);
 unsigned quz_command();
 uint64_t quz_wait(size_t);
-int quz_random(unsigned *);
+static constexpr uint8_t snap[]={0xaa,0xaa,3,0,0,0};
 void quz_found(const uint8_t *,unsigned,unsigned,int,int);
-unsigned quz_reply(uint8_t *,unsigned,const uint8_t *,uint32_t);
+void quz_input(uint8_t *,unsigned);
 }
-static void quz_packet(const uint8_t *,const uint8_t *,unsigned,const uint8_t *,uint32_t);
+static void quz_packet(const uint8_t *,const uint8_t *,unsigned);
 #include "intel_wifi_boot.h"
 using namespace intel_wifi;
 struct NativeIo {
@@ -41,12 +41,11 @@ static uint8_t reply[1514];
 static unsigned bytes;
 static bool claimed;
 
-static void quz_packet(const uint8_t *frame,const uint8_t *llc,unsigned n,const uint8_t *mac,uint32_t ip){
-    if(n<8||n>1508||!wifi_wpa::equal(llc,wifi_dhcp::snap,6))return;
+static void quz_packet(const uint8_t *frame,const uint8_t *llc,unsigned n){
+    if(n<8||n>1508||!wifi_wpa::equal(llc,snap,6))return;
     uint8_t packet[1514];
     memcpy(packet,frame+4,6);memcpy(packet+6,frame+16,6);memcpy(packet+12,llc+6,n-6);
-    unsigned len=quz_reply(packet,n+6,mac,ip);
-    if(len&&!bytes&&len<=sizeof reply){memcpy(reply,packet,len);bytes=len;}
+    quz_input(packet,n+6);
 }
 extern "C" size_t quz_size(){return dmaBytes;}
 extern "C" int quz_close(){
@@ -59,7 +58,7 @@ extern "C" int quz_close(){
     return ok;
 }
 extern "C" const char *quz_start(volatile uint8_t *regs,uint8_t *dma,const uint8_t *image,
-    const uint8_t *ssid,size_t n,const uint8_t *pmk,uint32_t *ip,uint32_t *seconds){
+    const uint8_t *ssid,size_t n,const uint8_t *pmk){
     Firmware fw;
     if(!parse_firmware(image,firmwareBytes,fw)||!prepare(dma,uintptr_t(dma),image,fw))
         return "Invalid QuZ firmware";
@@ -83,12 +82,11 @@ extern "C" const char *quz_start(volatile uint8_t *regs,uint8_t *dma,const uint8
         const auto &a=catalog.entries[i];
         quz_found(a.ssid,a.length,a.channel,a.privacy,a.personal());
     }
-    if(rx.dhcp.bound&&pmk&&!rx.dhcp.pending){*ip=rx.dhcp.lease.ip;*seconds=rx.dhcp.lease.seconds;}
-    return rx.dhcp.bound&&rx.dhcp.pending?"DHCP transmit pending":status;
+    return status;
 }
-extern "C" const uint8_t *quz_local(){return rx.local;}
+extern "C" const uint8_t *quz_local(){return rx.link.bound?rx.local:nullptr;}
 extern "C" int quz_queue(const uint8_t *frame,unsigned n){
-    if(!rx.dhcp.bound||bytes||n<14||n>sizeof reply)return 0;
+    if(!rx.link.bound||bytes||n<14||n>sizeof reply)return 0;
     memcpy(reply,frame,n);
     bytes=n;
     return 1;
@@ -96,15 +94,15 @@ extern "C" int quz_queue(const uint8_t *frame,unsigned n){
 extern "C" const char *quz_poll(uint8_t *mem){
     auto bus=uintptr_t(mem);
     if(auto error=nic.drain_rx(mem,bus,rx))return error;
-    if(bytes&&!rx.dhcp.pending){
+    if(bytes&&!rx.link.pending){
         memset(mem+ipData,0,page);
         uint8_t *frame=mem+ipData+24;
         frame[0]=8;frame[1]=0x41;
         memcpy(frame+4,rx.peer.bssid,6);memcpy(frame+10,rx.local,6);memcpy(frame+16,reply,6);
-        memcpy(frame+24,wifi_dhcp::snap,6);memcpy(frame+30,reply+12,bytes-12);
+        memcpy(frame+24,snap,6);memcpy(frame+30,reply+12,bytes-12);
         prepare_tx(mem,bus,rx,ipData,bytes+18,true);
         rx.dataNext=(rx.dataNext+1)&255;
-        bytes=0;rx.dhcp.pending=true;
+        bytes=0;rx.link.pending=true;
         quz_mfence();
         if(!nic.write(0x460,(rx.dataQueue<<16)|rx.dataNext))return "QuZ transmit failed";
     }

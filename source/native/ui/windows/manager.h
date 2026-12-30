@@ -20,6 +20,7 @@ static void conceal(void){
 }
 
 static void win_action(int id,int action){
+    if(id==APP_SETTINGS&&action!=WIN_MAXIMIZE)wireless_cancel();
     Window *w=desk.windows+id;
     if(action==WIN_MINIMIZE)w->minimized=1;
     if(action==WIN_MAXIMIZE){

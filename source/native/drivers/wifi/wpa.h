@@ -36,12 +36,16 @@ static void sta_dhcp(void){
     if(due<0){sta_stop("Wi-Fi / DHCP timeout");return;}
     if(!due)return;
     UINT8 b[342];
-    sta_send(b,lease_request(b,sta.local,&sta.ip));
+    radio->send(b,lease_request(b,sta.local,&sta.ip));
     wifi.status=sta.ip.phase==NET_ACK?"Wi-Fi / DHCP request":"Wi-Fi / DHCP discover";
 }
 static void sta_tick(void){
     if(sta.phase==STA_UP){
-        if((ticks()-sta.expiry)/hz>=sta.ip.lease)sta_stop("Wi-Fi / lease expired");
+        if((ticks()-sta.expiry)/hz<sta.ip.lease)return;
+        // Reacquire over the associated link without touching the wired lease.
+        sta.phase=STA_DHCP;
+        lease_begin(&sta.ip,sta.ip.xid+1,1);
+        sta_dhcp();
     }else sta_dhcp();
 }
 static int sta_kde(const UINT8 *p,unsigned n){
@@ -114,6 +118,20 @@ static void sta_eapol(UINT8 *m,unsigned size){
     if(!sta_key_reply(m,0)){sta_stop("WPA2 / confirmation failed");return;}
     sta.phase=STA_DHCP;lease_begin(&sta.ip,sta.ip.xid,1);sta_dhcp();
 }
+static void sta_input(UINT8 *ether,unsigned n){
+    if(sta.phase==STA_DHCP){
+        if(!lease_reply(ether,n,sta.local,&sta.ip))return;
+        if(sta.ip.phase==NET_ACK){sta_dhcp();return;}
+        if(sta.ip.addr==wired.addr){sta_stop("Wi-Fi / conflicting address");return;}
+        sta.expiry=ticks();sta.phase=STA_UP;wifi.status="Wi-Fi connected / WPA2";
+    }else{
+        unsigned bytes=lease_respond(ether,n,sta.local,sta.ip.addr);
+        if(bytes&&radio->send(ether,bytes)){
+            if(be16(ether+12)==0x806)sta.arp++;else sta.ping++;
+        }
+    }
+}
+
 static void sta_data(const UINT8 *f,unsigned len){
     unsigned h=f[0]==8?24:26;
     if(len<h+8||(f[1]&0x84)||(f[22]&15)||(h==26&&(f[24]&128)))return;
@@ -133,16 +151,5 @@ static void sta_data(const UINT8 *f,unsigned len){
     if(!eq(p,snap,6)||size>1508)return;
     cp(ether,f+4,6);cp(ether+6,f+16,6);cp(ether+12,p+6,size-6);
     unsigned n=size+6;
-    if(sta.phase==STA_DHCP){
-        if(!lease_reply(ether,n,sta.local,&sta.ip))return;
-        if(sta.ip.phase==NET_ACK){sta_dhcp();return;}
-        if(sta.ip.addr==wired.addr){sta_stop("Wi-Fi / conflicting address");return;}
-        sta.expiry=ticks();sta.phase=STA_UP;wifi.status="Wi-Fi connected / WPA2";
-    }else{
-        wireless_input(ether,n,sta.local,sta.ip.addr);
-        unsigned bytes=lease_respond(ether,n,sta.local,sta.ip.addr);
-        if(bytes&&sta_send(ether,bytes)){
-            if(be16(ether+12)==0x806)sta.arp++;else sta.ping++;
-        }
-    }
+    sta_input(ether,n);
 }

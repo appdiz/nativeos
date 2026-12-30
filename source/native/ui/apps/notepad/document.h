@@ -37,7 +37,7 @@ static int note_read(const char *path){
     for(unsigned i=0;i<n;i++){
         unsigned char c=buf[i];
         if(c=='\r'&&i+1<n&&buf[i+1]=='\n')continue;
-        if(c!='\n'&&c!='\t'&&(c<32||(c>126&&text_glyph(c)==31)))return 0;
+        if(c!='\n'&&c!='\t'&&(c<32||c>126))return 0;
     }
     buf[n]=0;return 1;
 }

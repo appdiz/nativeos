@@ -39,7 +39,6 @@ void lab_fault(void) __attribute__((noreturn));
 void lab_fault(void){stop("Console stopped. Power cycle for Windows.");}
 
 #include "network/return_path.h"
-#include "network/wireless.h"
 #include "network/web_route.h"
 void lab_web_finish(unsigned failure);
 static int engine_dispatch(void);
@@ -57,7 +56,6 @@ int lab_read(const UINT8 **dst){
     if(!dst)engine_dispatch();
     if(session_ended)return -1;
     UINT64 now=ticks();
-    if(wireless.active)return wireless_read(dst);
     if(quiet_until&&ether_quiet(now))return 0;
     if(!tick_before(now,lease_due)||!ether_online(now)){
         session_ended=1;
@@ -79,9 +77,8 @@ int lab_read(const UINT8 **dst){
     release_rx();
     return 0;
 }
-void lab_release(void){if(wireless.active)wireless_release();else release_rx();}
+void lab_release(void){release_rx();}
 UINT8 *lab_tx(void){
-    if(wireless.active)return wireless_buffer();
     UINT8 *buf=tx_buffer();
     // Egress can fill the ring after the RX admission check. Arm TX on
     // that first failed reservation and retry only if credit already returned.
@@ -90,26 +87,25 @@ UINT8 *lab_tx(void){
     return buf?buf+14:NULL;
 }
 void lab_send(UINTN n){
-    if(wireless.active){wireless_send(n);return;}
     if(tcp_output(ring->out[wr],n)||(web_state==WEB_ACTIVE&&web_output(ring->out[wr],n)))send(n+14);
 }
 #include "session_stack.h"
 static void online_loop(void){
     UINT64 seed[4]={0};
-    lease_due=wireless.active?0:renewal_tick(ticks(),wired.lease);
+    lease_due=renewal_tick(ticks(),wired.lease);
     session_ended=0;
-    ui_network(NET_ONLINE,wireless.active?0:link_mbps());
+    ui_network(NET_ONLINE,link_mbps());
     // A fast DHCP server can reply before disk validation and worker
     // startup finish. Continue servicing packets until commands are safe.
     while(boot_loading&&lab_read(NULL)>=0)lab_wait(200000);
     if(!session_ended&&!power_active&&new_seed(seed)){
-        web_online=!wireless.active;
+        web_online=1;
         network_session(wired.addr,provisioned?console_keys:NULL,seed);
         web_online=0;
         if(web_state==WEB_PENDING||web_state==WEB_ACTIVE)lab_web_finish(3);
         for(int i=0;i<4;i++)((volatile UINT64 *)seed)[i]=0;
     }
-    if(!wireless.active&&tx_blocked)tx_resume();
+    if(tx_blocked)tx_resume();
     if(!session_ended){
         panel.ssh=-1;desktop_draw();
         while(lab_read(NULL)>=0)lab_wait(200000);

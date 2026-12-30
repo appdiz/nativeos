@@ -19,6 +19,6 @@ static int quz_probe(Device *d){
         if(!(cmd&2)&&pci_read(d->key,0)==d->id)pci_write16(d->key,4,cmd);
         return quz_reject("QuZ controller or RF mismatch");
     }
-    quz.dev=d;quz.regs=p;quz.status="Intel QuZ / API 77";
+    quz.dev=d;quz.regs=p;wifi.status="Intel QuZ / API 77";
     return 1;
 }

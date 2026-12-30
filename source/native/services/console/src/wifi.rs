@@ -4,8 +4,6 @@ use ccm::{aead::{AeadInPlace,KeyInit},consts::{U8,U13},Ccm};
 use hmac::{Hmac,Mac};
 use sha1::Sha1;
 use zeroize::Zeroize;
-#[path = "wifi/profile.rs"]
-mod profile;
 type Ccmp = Ccm<aes::Aes128,U8,U13>;
 type H = Hmac<Sha1>;
 

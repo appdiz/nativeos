@@ -5,7 +5,7 @@
 
 namespace intel_wifi
 {
-// Dell 3511, run 00000005B437B9EB. Other A0F0 functions can have a different radio.
+// Other A0F0 functions can have a different radio.
 inline bool matches(const uint32_t (&cfg)[16])
 {
     return cfg[0] == 0xa0f08086 && cfg[2] == 0x02800020 && !(cfg[3] & 0x007f0000) &&

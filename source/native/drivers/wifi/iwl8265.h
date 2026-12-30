@@ -46,11 +46,11 @@ static void iwl_stopped(void){
 }
 #define IW(off) (*(volatile UINT32 *)(wifi.regs+(off)))
 static int iwl_probe(Device *d){
-    wifi.dev=d;
     wifi.regs=device_mapping(d,0,8192,1);
     if(!wifi.regs){wifi.status="Registers unavailable";return 0;}
     wifi.rev=IW(0x28);wifi.rf=IW(0x9c);
     if(wifi.rev==~0u||IW(0x24)==~0u){wifi.regs=NULL;wifi.status="Device asleep";return 0;}
+    wifi.dev=d;
     wifi.blocked=!(IW(0x24)&(1u<<27));
     wifi.status=wifi.blocked?"Radio blocked":"Controller detected";
     return 1;
@@ -367,11 +367,6 @@ static __attribute__((cold)) void iwl_load(int start){
 static int radio_idle(void *unused){
     (void)unused;
     return !radio_task.run&&!io_locked(&radio_control);
-}
-// Power takes ownership only after the radio task and control lock drain.
-static void radio_stop(void){
-    radio_closing=1;
-    wifi_quiesce();
 }
 #include "station.h"
 #include "scan.h"

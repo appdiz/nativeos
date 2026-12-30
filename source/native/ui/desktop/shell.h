@@ -109,6 +109,7 @@ static void desktop_draw(void){
 // Power messages take ownership of the scene buffers. An I/O completion
 // during shutdown must never resume a cursor into the replaced scene.
 static inline void desktop_quiesce(void){
+    wireless_cancel();
 #ifdef NATIVE_OUTPUT
     gpu_shutdown();
 #endif
@@ -126,7 +127,7 @@ static void desktop_start(void){
         b.y=area.y+clamp_value(b.y,1,area.h-b.h-1);
         desk.order[i]=i;desk.windows[i].b=b;
     }
-    desk.icon=-1;desk.locks=controls[8]?LOCK_NUM:0;
+    desk.icon=-1;desk.locks=LOCK_NUM;
     desk.last_row=desk.last_win=desk.last_section=desk.next_section=-1;
     desk.wall=surface->base;desk.solid=!desk.wall;
     desk.showing=1;

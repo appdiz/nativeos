@@ -29,7 +29,6 @@ static int window_at(int x,int y){
 static void mouse_event(UiInput e){
     int x=e.x,y=e.y,edge=e.buttons&~desk.buttons;
     desk.buttons=e.buttons;
-    if(foreground()==APP_SETTINGS&&desk.section==SEC_MOUSE)desk.dirty=1;
     if(power_dialog.request){if(edge&1)power_click(x,y);return;}
     if(desk.drag==DRAG_LEVEL){
         if(desk.section==SEC_SOUND)sound_drag(x,!(e.buttons&1));
@@ -91,7 +90,7 @@ static void mouse_event(UiInput e){
             if(right){popup(MENU_WINDOW,x,y,id);return;}
             if(xx>=b.w-132){win_action(id,(xx-b.w+132)/44);return;}
             unsigned long long now=ui_ms();
-            if(desk.last_win==id&&now-desk.last_click<(250u+150u*controls[4])){desk.last_win=-1;win_action(id,WIN_MAXIMIZE);return;}
+            if(desk.last_win==id&&now-desk.last_click<360){desk.last_win=-1;win_action(id,WIN_MAXIMIZE);return;}
             desk.last_win=id;desk.last_click=now;desk.last_row=-1;
             if(!w->full){desk.drag=DRAG_MOVE;desk.grab_x=xx;desk.grab_y=yy;}
         }else if(!w->full&&xx>=b.w-21&&yy>=b.h-21){

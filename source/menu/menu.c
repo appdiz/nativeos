@@ -148,122 +148,29 @@ static int choose(void){
     ST->ConOut->EnableCursor(ST->ConOut,TRUE);
     return choice;
 }
-#ifdef LAB_PAIRED
-#include "paired.h"
-#endif
-// Consume a trial before starting it. A reset then returns to the last confirmed image.
-static EFI_STATUS update_image(EFI_HANDLE device,EFI_HANDLE *child,int trial){
-    EFI_FILE_HANDLE root=LibOpenRoot(device),f=NULL;
-    if(!root)return EFI_NOT_FOUND;
-    LabUpdate u={0};
-    UINTN n=sizeof u;
-    CHAR16 *name=NULL;
-#ifdef LAB_PAIRED
-    if(trial<0){
-        name=L"\\EFI\\OptiPlexLab\\Native.efi";
-        u.magic=LAB_UPDATE_MAGIC;
-        goto load;
-    }
-#endif
-    EFI_STATUS rc=root->Open(root,&f,trial?L"\\EFI\\OptiPlexLab\\Try.bin":L"\\EFI\\OptiPlexLab\\Live.bin",
-                            EFI_FILE_MODE_READ|(trial?EFI_FILE_MODE_WRITE:0),0);
-    if(EFI_ERROR(rc))goto done;
-    EFI_FILE_INFO *info=LibFileInfo(f);
-    int valid=info&&info->FileSize==n&&!EFI_ERROR(f->Read(f,&n,&u))&&n==sizeof u&&
-              u.magic==LAB_UPDATE_MAGIC&&(u.slot==1||u.slot==2)&&u.size>=512&&u.size<=4194304;
-    if(info)FreePool(info);
-    if(trial){
-        if(f->Delete(f)!=EFI_SUCCESS)valid=0;
-    }else f->Close(f);
-    rc=EFI_LOAD_ERROR;
-    if(!valid)goto done;
-    name=u.slot==1?L"\\EFI\\OptiPlexLab\\LabA.efi":L"\\EFI\\OptiPlexLab\\LabB.efi";
-#ifdef LAB_PAIRED
-load:
-#endif
-    rc=root->Open(root,&f,name,EFI_FILE_MODE_READ,0);
-    if(EFI_ERROR(rc))goto done;
-    info=LibFileInfo(f);
-    if(trial<0&&info&&info->FileSize>=512&&info->FileSize<=4194304)u.size=info->FileSize;
-    n=u.size;
-    VOID *buf=AllocatePool(n);
-    UINT32 crc=0;
-    valid=n&&buf&&info&&info->FileSize==n&&!EFI_ERROR(f->Read(f,&n,buf))&&n==u.size&&
-          !EFI_ERROR(BS->CalculateCrc32(buf,n,&crc))&&(trial<0||crc==u.crc);
-#ifdef LAB_PAIRED
-    if(valid)valid=paired_verify(root,u.slot,buf,n);
-#endif
-    if(info)FreePool(info);
-    f->Close(f);
-    rc=EFI_LOAD_ERROR;
-    if(valid){
-        EFI_DEVICE_PATH *dp=FileDevicePath(device,name);
-        if(dp){
-            rc=BS->LoadImage(FALSE,self,dp,buf,n,child);
-            FreePool(dp);
-        }
-    }
-    if(buf)FreePool(buf);
-    if(!EFI_ERROR(rc)){perf.update=u;perf.trial=trial>0;}
-    else if(*child){BS->UnloadImage(*child);*child=NULL;}
-done:
-    root->Close(root);
-    return rc;
-}
 static EFI_STATUS native(void){
     EFI_LOADED_IMAGE *li=NULL;
     EFI_HANDLE child=NULL;
     EFI_STATUS s=BS->HandleProtocol(self,&LoadedImageProtocol,(VOID**)&li);
     if(EFI_ERROR(s)) return s;
-    perf.update.magic=LAB_UPDATE_MAGIC;
-#ifdef LAB_PAIRED
-    if(!paired_prepare(li->DeviceHandle)){
-        sta_clear(&paired,sizeof paired);
-        return EFI_SECURITY_VIOLATION;
-    }
-#endif
-    s=update_image(li->DeviceHandle,&child,1);
-    if(EFI_ERROR(s))s=update_image(li->DeviceHandle,&child,0);
-#ifdef LAB_PAIRED
-    if(EFI_ERROR(s))s=update_image(li->DeviceHandle,&child,-1);
-    if(EFI_ERROR(s)){sta_clear(&paired,sizeof paired);return s;}
-#else
-    if(EFI_ERROR(s)){
-        EFI_DEVICE_PATH *dp=FileDevicePath(li->DeviceHandle,L"\\EFI\\OptiPlexLab\\Native.efi");
-        if(!dp)return EFI_OUT_OF_RESOURCES;
-        s=BS->LoadImage(FALSE,self,dp,NULL,0,&child);
-        FreePool(dp);
-    }
-#endif
+    EFI_DEVICE_PATH *dp=FileDevicePath(li->DeviceHandle,L"\\EFI\\OptiPlexLab\\Native.efi");
+    if(!dp)return EFI_OUT_OF_RESOURCES;
+    s=BS->LoadImage(FALSE,self,dp,NULL,0,&child);
+    FreePool(dp);
     if(!EFI_ERROR(s)){
         EFI_LOADED_IMAGE *info=NULL;
         if(!EFI_ERROR(BS->HandleProtocol(child,&LoadedImageProtocol,(VOID**)&info))&&info){
-#ifdef LAB_PAIRED
-            paired.metrics=perf;
-            info->LoadOptions=&paired;
-            info->LoadOptionsSize=sizeof paired;
-#else
             info->LoadOptions=&perf;
             info->LoadOptionsSize=sizeof(perf);
-#endif
         }
         s=BS->StartImage(child,NULL,NULL);
-#ifdef LAB_PAIRED
-        sta_clear(&paired,sizeof paired);
-#endif
     }
     else if(child)BS->UnloadImage(child);
     return s;
 }
-#ifdef LAB_DUAL
-#include "dual.h"
-#endif
 EFI_STATUS efi_main(EFI_HANDLE image,EFI_SYSTEM_TABLE *sys){
     InitializeLib(image,sys);
     self=image;out=ST->ConOut;
-    #ifdef LAB_DUAL
-    return dual_boot();
-    #endif
     int choice=choose();
     if(choice<0)return EFI_SUCCESS;
     if(!choice){

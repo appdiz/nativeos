@@ -12,22 +12,15 @@ static int px(int n){int w=dx(n)-viewport.x,h=dy(n)-viewport.y;return w<h?w:h;}
 static void box(int x,int y,int w,int h,uint32_t c){
     emit_op(dx(x),dy(y),dx(x+w)-dx(x),dy(y+h)-dy(y),FILL,0,display_color(c));
 }
-static unsigned text_glyph(unsigned c){
-    if(c==176)return 95;
-    if(c>=32&&c<=126)return c-32;
-    static const unsigned char latin[]={192,193,194,195,199,201,202,205,211,212,213,218,220,224,225,226,227,231,233,234,237,243,244,245,250,252,180,168};
-    for(unsigned i=0;i<sizeof latin;i++)if(c==latin[i])return 96+i;
-    return 31;
-}
 static inline const Glyph *glyph_face(unsigned glyph,int em){
-    return glyphs+glyph+(em>=11&&em<=14?(em-10)*124:0);
+    return glyphs+glyph+(em>=11&&em<=14?(em-10)*96:0);
 }
 static void label(int x,int y,int end,int size,uint32_t c,const char *text){
     int base=dy(y),em=px(size),limit=dx(end),pen=dx(x)*64;
     if(em<=0||em>511){recording->failed=1;return;}
     for(;*text;text++){
         unsigned ch=(unsigned char)*text;
-        unsigned glyph=text_glyph(ch);
+        unsigned glyph=ch==176?95:ch>=32&&ch<=126?ch-32:31;
         const Glyph *g=glyph_face(glyph,em);
         if(em>=11&&em<=14){
             int left=(pen+32)/64+g->left;

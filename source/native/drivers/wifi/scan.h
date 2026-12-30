@@ -57,13 +57,16 @@ static void iwl_scan_start(void){
     wifi.scanning=1;wifi.scan_end=ticks()+hz*10;
     wifi.status="Listening for networks";
 }
-static void wlan_beacon(const UINT8 *f,unsigned len,unsigned channel,unsigned stamp){
-    if(len<36)return;
+static void iwl_beacon(const UINT8 *p,unsigned n){
+    if(n<44)return;
+    unsigned len=u16le(p);
+    if(len<36||len>n-8||(iwl_le(p+4+len)&3)!=3)return;
+    const UINT8 *f=p+4;
     if(f[0]!=0x80&&f[0]!=0x50)return;
     WlanEntry a={0};
     a.caps=u16le(f+34);a.privacy=(a.caps>>4)&1;
-    a.channel=channel;cp(a.ap,f+16,6);
-    a.bi=u16le(f+32);a.stamp=stamp;a.dtim=1;
+    a.channel=wifi.rx_channel;cp(a.ap,f+16,6);
+    a.bi=u16le(f+32);a.stamp=wifi.stamp;a.dtim=1;
     cp((UINT8 *)&a.tsf,f+24,8);
     for(unsigned i=36;i+2<=len;){
         unsigned id=f[i],size=f[i+1];i+=2;
@@ -95,13 +98,6 @@ static void wlan_beacon(const UINT8 *f,unsigned len,unsigned channel,unsigned st
         if(target)wlan.selected=wlan.count;
         wlan.list[wlan.count++]=a;
     }
-}
-static void iwl_beacon(const UINT8 *p,unsigned n){
-    if(n<44)return;
-    unsigned len=u16le(p);
-    if(len<36||len>n-8||(iwl_le(p+4+len)&3)!=3)return;
-    const UINT8 *f=p+4;
-    wlan_beacon(f,len,wifi.rx_channel,wifi.stamp);
 }
 static UINT64 wifi_delay(UINT64 now,UINT64 delay){
     if(!wifi.scanning)return delay;

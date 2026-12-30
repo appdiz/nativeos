@@ -3,7 +3,6 @@
 #include <efilib.h>
 #include "network/wire.h"
 #include "../display/gop.h"
-#include "../display/metrics.h"
 #include "core/engine.h"
 #include "core/timers/tsc.h"
 #include "core/timers/ordered.h"
@@ -65,23 +64,17 @@ static void restore_display(void);
 static const char *settings_warning;
 #include "platform/reset.h"
 #include "boot/bootvars.h"
-#include "boot/dell.h"
 #include "core/cpu/cores.h"
 #include "core/cpu/port.h"
 #include "ui/adapters/telemetry.h"
-#define LAB_INPUT_STORAGE 1
-#include "input_prefs.h"
 #include "boot/provision.h"
-#include "boot/deferred.h"
 #include "services/console.h"
 #include "core/interrupts/device_irq.h"
 #include "drivers/nvme/nv_irq.h"
 #include "drivers/nvme/owners.h"
 #include "platform/platform.h"
 #include "drivers/audio/hda.h"
-
-
-
+#include "drivers/wifi/radio.h"
 #include "core/host.h"
 void *native_pages(unsigned n){return (void*)(UINTN)pages_get(n,0);}
 void native_release(void *p){pages_put((UINTN)p);}
@@ -89,35 +82,12 @@ void native_release(void *p){pages_put((UINTN)p);}
 #include "apps/pins.h"
 #include "dev/cc.h"
 #include "packages/store.h"
-#include "drivers/wifi/radio.h"
 #include "network/web.h"
 #ifdef NATIVE_PORTABLE
 #include "boot/catalogue.h"
 #endif
 #include "ui/desktop/saver.h"
 #include "drivers/usb/xhci.h"
-#include "drivers/wifi/mt7921/usb_mcu.h"
-static unsigned mt_usb_devices(XSlot **first){
-    unsigned count=0;
-    for(unsigned i=0;i<xhost_count;i++){
-        XHost *hc=xhosts+i;
-        if(hc->state!=X_RUNNING)continue;
-        for(unsigned j=0;j<hc->used;j++){
-            XSlot *s=hc->slots_used[j];
-            if(s&&!s->retiring&&s->mt_chip==0x7961){
-                if(!count&&first)*first=s;
-                count++;
-            }
-        }
-    }
-    return count;
-}
-static unsigned mt_usb_count(void){return mt_usb_devices(NULL);}
-static const char *mt_first_usb_boot(const MtBlob *patch,const MtBlob *wm,int scan){
-    XSlot *s=NULL;
-    if(!mt_usb_devices(&s))return "MT7921U removed";
-    return mt_usb_boot(s,patch,wm,scan);
-}
 #include "drivers/audio/router.h"
 #include "ui/adapters/native.h"
 #include "ui/adapters/usb.h"
@@ -125,8 +95,6 @@ static const char *mt_first_usb_boot(const MtBlob *patch,const MtBlob *wm,int sc
 #include "core/memory/large.h"
 #include "drivers/gpu/driver.h"
 #include "ui/adapters/settings.h"
-#include "drivers/i8042.h"
-#include "boot/enroll.h"
 #include "services/board.h"
 static int module_shutdown(void);
 #include "core/dispatch.h"
@@ -135,7 +103,7 @@ static int module_shutdown(void);
 // binding being considered here so replacement rechecks built-in ownership.
 static int module_reserved(const Device *d){
     return !d||gpu_name(d)||(d->key==nic_key&&bar)||(d->key==nv.pci&&d->id==nv.id)||
-           xhost_for(d)||wifi.dev==d||(d->class_rev>>16)==0x0403;
+           xhost_for(d)||radio_owns(d)||(d->class_rev>>16)==0x0403;
 }
 #include "drivers/modules/runtime.h"
 #include "drivers/modules/check.h"
@@ -172,7 +140,6 @@ static __attribute__((cold)) void boot_devices(void){
 #endif
     places_start();
     ui_begin();
-    wifi_restore();
     bench_turn=benchmark_turn;
     boot_loading=0;
 }
@@ -187,8 +154,6 @@ static void run(void){
     ui_first_frame();
     io_start();
     clock_prepare();
-    dell_start();
-    ps2_start();
     if(!task_start_pages(&desktop_job,&desktop_job,boot_devices,32))boot_devices();
 #ifdef NATIVE_VM_TEST
     while(boot_loading){
@@ -200,5 +165,4 @@ static void run(void){
     live_frames=1;
     network_loop();
 }
-#include "boot/wifi_efi.h"
 #include "boot/entry.h"

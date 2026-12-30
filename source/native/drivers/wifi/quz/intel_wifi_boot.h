@@ -2,7 +2,7 @@
 #pragma once
 #include "intel_wifi.h"
 #include "wifi_wpa.h"
-#include "wifi_dhcp.h"
+
 static inline void quz_mfence(){asm volatile("mfence":::"memory");}
 static inline void quz_lfence(){asm volatile("lfence":::"memory");}
 #include <string.h>
@@ -246,7 +246,7 @@ struct BootResult
     wifi_wpa::Client *client{};
     unsigned dataQueue{}, dataNext{}, keyStep{}, keyTx[2]{}, keysSet{};
     bool keyPending{};
-    wifi_dhcp::Client dhcp{};
+    struct { uint64_t pn[2][16]{}; bool bound{},pending{}; } link{};
 
     unsigned recycled{};
     uint64_t completed[8]{};
@@ -653,8 +653,8 @@ inline void receive_key(const uint8_t *desc, unsigned bytes, BootResult &r)
 // QuZ RX_MPDU v1: CCMP header remains, padding follows the IV (mvm/rxmq.c).
 inline void receive_ip(const uint8_t *desc, unsigned bytes, BootResult &r)
 {
-    auto &dhcp = r.dhcp;
-    if (!r.client || r.keysSet != 2 || !dhcp.xid || bytes < 48 || desc[34] != r.peer.channel)
+    auto &link = r.link;
+    if (!r.client || r.keysSet != 2 || !link.bound || bytes < 48 || desc[34] != r.peer.channel)
         return;
     unsigned size = little32(desc) & 65535;
     if (size > bytes - 48 || size < 40 || (desc[3] & 0x40))
@@ -679,27 +679,13 @@ inline void receive_ip(const uint8_t *desc, unsigned bytes, BootResult &r)
     // Require CRC, overrun and MIC checks, CCM cipher and the negotiated key ID.
     if ((little32(desc + 12) & 0x7c3) != 0x243 || iv[2] ||
         iv[3] != (0x20u | (group ? r.client->gtkIndex << 6 : 0u)))
-    {
-        ++dhcp.badProtection;
         return;
-    }
     uint64_t pn = (little32(iv) & 65535) | (uint64_t(little32(iv + 4)) << 16);
-    auto &previous = dhcp.pn[group][qos ? frame[24] & 15 : 0];
+    auto &previous = link.pn[group][qos ? frame[24] & 15 : 0];
     if (pn <= previous)
-    {
-        ++dhcp.badProtection;
         return;
-    }
     previous = pn;
-    ++dhcp.secureRx;
-    if (dhcp.bound) {
-        quz_packet(frame,frame+skip,size-skip-tail,r.local,dhcp.lease.ip);
-        return;
-    }
-    if (!wifi_wpa::equal(frame + skip, wifi_dhcp::snap, 8))
-        return;
-    ++dhcp.ipv4Rx;
-    dhcp.receive(frame + skip + 8, size - skip - 8 - tail, r.local);
+    quz_packet(frame,frame+skip,size-skip-tail);
 }
 
 // iwlwifi fw/api/alive.h and iwl-trans.h. Interrupt bit 0 alone is not an ALIVE response.
@@ -786,14 +772,13 @@ inline const char *receive(const uint8_t *mem, BootResult &r)
             }
             if (p[5] > 1)
                 continue;
-            if (p[4] == 0x1c && r.dhcp.pending)
+            if (p[4] == 0x1c && r.link.pending)
             {
                 if (len < 52 || p[8] != 1 || (little32(p + 44) & 0xffff) != r.dataQueue || p[52] != r.dataNext)
-                    return "DHCP_TX_INVALID";
-                r.dhcp.tx[r.dhcp.requesting] = p[48];
+                    return "DATA_TX_INVALID";
                 if (p[48] != 1 && p[48] != 2)
-                    return "DHCP_TX_FAILED";
-                r.dhcp.pending = false;
+                    return "DATA_TX_FAILED";
+                r.link.pending = false;
             }
             if (p[4] == 0x1c && r.keyPending)
             {
@@ -1026,112 +1011,18 @@ template<class Io> struct Transport
         quz_mfence();
         return write(0x1c80, unsigned((posted + end) % slots));
     }
-    const char *poll_dhcp(uint8_t *mem, uint64_t bus, BootResult &r)
+    const char *activate(BootResult &r)
     {
-        uint32_t cause;
-        if (delay(100) || !read(8, cause))
-            return "DHCP_POLL_FAILED";
-        r.interrupts |= cause;
-        if (cause & 0x22000000)
-            return "DHCP_DEVICE_ERROR";
-        return drain_rx(mem, bus, r);
-    }
-    const char *request_lease(uint8_t *mem, uint64_t bus, BootResult &r)
-    {
-        auto &dhcp = r.dhcp;
-        unsigned elapsed = 0, discoverSeconds = 0;
-        for (unsigned phase = 0; phase < 2; ++phase)
-        {
-            dhcp.requesting = phase == 1;
-            for (unsigned attempt = 0; attempt < 2; ++attempt)
-            {
-                if (!poll(control, 0x08000000, 0x08000000, 1))
-                    return "RF_KILL";
-                // A new transaction may reuse these pages only after TX completion.
-                size_t offset = ipData + (phase * 2 + attempt) * page;
-                memset(mem + offset, 0, page);
-                auto frame = mem + offset + 24;
-                frame[0] = 8;
-                frame[1] = 0x41; // Protected, To DS. AP is receiver, destination is broadcast.
-                memcpy(frame + 4, r.peer.bssid, 6);
-                memcpy(frame + 10, r.local, 6);
-                memset(frame + 16, 255, 6);
-                memcpy(frame + 24, wifi_dhcp::snap, 8);
-                // RFC 2131 section 3.1: every REQUEST repeats the selected DISCOVER's secs.
-                if (!phase)
-                    discoverSeconds = elapsed / 10000;
-                dhcp.build(frame + 32, r.local, discoverSeconds);
-                prepare_tx(mem, bus, r, offset, 32 + wifi_dhcp::packetSize, true);
-                r.dataNext = (r.dataNext + 1) & 255;
-                dhcp.pending = true;
-                ++dhcp.attempts[phase];
-                quz_mfence();
-                if (!write(0x460, (r.dataQueue << 16) | r.dataNext))
-                    return "DHCP_IO_FAILED";
-                unsigned wait = 32000 + ((dhcp.xid >> (phase * 16)) & 0x3fff);
-                for (unsigned i = 0; i < wait; ++i)
-                {
-                    if (auto error = poll_dhcp(mem, bus, r))
-                        return error;
-                    ++elapsed;
-                    if (!dhcp.pending && (dhcp.nak || (phase ? dhcp.lease.ip : dhcp.offer.ip)))
-                        break;
-                }
-                if (dhcp.pending)
-                    return "DHCP_TX_TIMEOUT";
-                if (dhcp.nak)
-                    return nullptr;
-                if (phase ? dhcp.lease.ip : dhcp.offer.ip)
-                    break;
-            }
-            if (!(phase ? dhcp.lease.ip : dhcp.offer.ip))
-                return phase ? "DHCP_ACK_TIMEOUT" : "DHCP_OFFER_TIMEOUT";
-        }
-        dhcp.bound = true;
-        return nullptr;
-    }
-    const char *acquire_ip(uint8_t *mem, uint64_t bus, BootResult &r)
-    {
-        auto &dhcp = r.dhcp;
+        auto &link = r.link;
         if (!r.client || !r.accepted || r.keyStep != 4 || r.keysSet != 2 || !r.dataQueue || r.keyPending)
             return "WPA_INCOMPLETE";
         // Replay counters belong to the installed keys, not a DHCP transaction.
         uint64_t rsc = 0;
         memcpy(&rsc, r.client->rsc, 6);
-        for (auto &pn : dhcp.pn[1])
+        for (auto &pn : link.pn[1])
             pn = rsc;
-        unsigned ids[wifi_dhcp::maxTransactions]{};
-        for (unsigned round = 0; round < wifi_dhcp::maxTransactions; ++round)
-        {
-            // RFC 2131 section 3.1, 4.4.1: return to INIT after NAK, ignoring late replies.
-            unsigned id = 0;
-            for (unsigned i = 0; i < 10 && !id; ++i)
-            {
-                unsigned candidate;
-                if (!quz_random(&candidate))
-                    continue;
-                id = candidate;
-                for (auto used : ids)
-                    if (id == used)
-                        id = 0;
-            }
-            if (!id)
-                return "DHCP_NO_XID";
-            if (round)
-            {
-                unsigned wait = round * 10000 + (id & 8191);
-                for (unsigned tick = 0; tick < wait; ++tick)
-                    if (auto error = poll_dhcp(mem, bus, r))
-                        return error;
-            }
-            ids[round] = dhcp.xid = id;
-            dhcp.nak = false;
-            if (auto error = request_lease(mem, bus, r))
-                return error;
-            if (dhcp.bound)
-                return "DHCP_BOUND";
-        }
-        return "DHCP_NAK";
+        link.bound = true;
+        return "WPA2 associated";
     }
     const char *scan(uint8_t *mem, uint64_t bus, BootResult &r)
     {
@@ -1212,7 +1103,7 @@ template<class Io> struct Transport
                 }
             }
         }
-        return acquire_ip(mem, bus, r);
+        return activate(r);
     }
     const char *start(uint8_t *mem, uint64_t bus, BootResult &r)
     {

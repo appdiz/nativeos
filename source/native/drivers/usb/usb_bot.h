@@ -36,8 +36,6 @@ static int bot_request(XSlot *s,UINT8 op,UINT32 sector,unsigned len,UINT8 *out){
     switch(op){
     case 0x00:case 0x03:case 0x12:a[14]=6;a[19]=len;break;
     case 0x1a:a[14]=6;a[17]=sector;a[19]=len;break;
-    case 0x91:a[14]=16;break;
-    case 0x5a:a[14]=10;a[17]=sector;put16(a+22,len);break;
     case 0x35:case 0x25:a[14]=10;break;
     case 0x2a:case 0x28:a[14]=10;put32(a+17,sector);put16(a+22,len/512);break;
     default:return -1;
@@ -55,16 +53,6 @@ static int bot_request(XSlot *s,UINT8 op,UINT32 sector,unsigned len,UINT8 *out){
     if(n!=13||!eq(csw,(const UINT8*)"USBS",4)||u32le(csw+4)!=tag||
        u32le(csw+8)>len||csw[12]>1||s->retiring)return -1;
     if(csw[12]==1)return 0;
-    if(op==0x5a){
-        if(got<8||len-u32le(csw+8)<8)return 0;
-        unsigned total=2+((unsigned)a[0]<<8)+a[1];
-        if(total<8||total>(unsigned)got||total>len-u32le(csw+8)||a[6])return 0;
-        // Normalize the ten-byte command's response to the six-byte header.
-        zero(out,len);
-        out[0]=total-5;out[1]=a[2];out[2]=a[3];out[3]=a[7];
-        cp(out+4,a+8,total-8);
-        got=0;
-    }
     if(op==0x1a){
         if(got<4||len-u32le(csw+8)<4)return 0;
         if((unsigned)got>len-u32le(csw+8))got=len-u32le(csw+8);

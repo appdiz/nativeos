@@ -7,10 +7,10 @@ extern "C" uint64_t quz_wait(size_t){abort();}
 int main(){
     uint8_t packet[1514]={0};
     assert(!quz_queue(packet,14));
-    rx.dhcp.bound=true;
+    rx.link.bound=true;
     assert(!quz_queue(packet,13)&&!quz_queue(packet,1515));
     assert(quz_queue(packet,sizeof packet)&&!quz_queue(packet,14));
-    bytes=0;rx.dhcp.bound=false;
+    bytes=0;rx.link.bound=false;
     uint32_t cfg[16]={0xa0f08086,0,0x02800020};
     cfg[11]=0x42a48086;
     assert(matches(cfg));

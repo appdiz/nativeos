@@ -1,17 +1,5 @@
 // Some BOT targets only implement current page 0. Never infer write
 // permission from a failed command, or write-through from a missing page.
-static int xcache_off(const UINT8 *a,unsigned n){
-    if(n<4)return 0;
-    unsigned j=4+a[3],end=1+a[0];
-    if((a[2]&128)||end>n)return 0;
-    while(j+2<=end){
-        unsigned size=2+a[j+1];
-        if((a[j]&64)||j+size>end)return 0;
-        if((a[j]&63)==8)return size>=3&&!(a[j+2]&4);
-        j+=size;
-    }
-    return 0;
-}
 static int xprotection(XSlot *s){
     UINT8 a[36]={0};
     for(unsigned k=0;k<2;k++){
@@ -26,21 +14,15 @@ static int xprotection(XSlot *s){
         if(rc==1){s->writable=s->cache=1;return 1;}
         if(rc<0||!bot_sense(s))return 0;
         if((s->sense>>16)!=5)return 1;
-        rc=bot_request(s,0x91,0,0,NULL);
-        if(rc==1){s->cache=3;s->writable=1;return 1;}
-        if(rc<0||!bot_sense(s))return 0;
-        if((s->sense>>16)!=5)return 1;
         // SYNCHRONIZE CACHE rejected as illegal request. Only a complete
         // caching page with an explicit disabled write cache is sufficient.
-        UINT8 pages[255]={0};
-        for(unsigned pass=0;pass<4;pass++){
-            unsigned n=pass?sizeof pages:sizeof a;
-            rc=bot_request(s,pass>=2?0x5a:0x1a,(pass&1)?0x3f:8,n,pages);
-            if(rc<0)return 0;
-            if(!rc){if(!bot_sense(s))return 0;continue;}
-            if(pages[2]&128){s->protection=2;return 1;}
-            if(xcache_off(pages,n)){s->cache=2;s->writable=1;}
-            if(s->writable||!pass)break;
+        rc=bot_request(s,0x1a,8,sizeof a,a);
+        if(rc<0)return 0;
+        if(!rc)return bot_sense(s);
+        unsigned j=4+a[3],end=1+a[0];
+        if(!(a[2]&128)&&end<=sizeof a&&j+3<=end&&(a[j]&127)==8&&
+           a[j+1]>=1&&j+2+a[j+1]<=end&&!(a[j+2]&4)){
+            s->cache=2;s->writable=1;
         }
         return 1;
     }
