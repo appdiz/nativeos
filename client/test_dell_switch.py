@@ -179,6 +179,19 @@ class Switch(unittest.TestCase):
             dell.transfer.assert_not_called()
             self.assertEqual(dell.run.call_args.args[0], "board\nexit")
 
+    def test_rescue_requires_connected_authorized_trial(self):
+        for ssh, report in [(False,"ip=1 ws=1"),(True,"ip=0 ws=1")]:
+            with patch.object(bridge,"switch",return_value=dict(native_ssh=ssh,last_native=report)) as run:
+                with self.assertRaises(SystemExit):
+                    bridge.rescue(b"efi")
+                self.assertEqual(run.call_count,1)
+        with patch.object(bridge,"switch",return_value=dict(native_ssh=True,last_native="ip=1 ws=1")) as run:
+            bridge.rescue(b"efi")
+            first,second = run.call_args_list
+            self.assertTrue(first.kwargs["diagnose"])
+            self.assertEqual(first.kwargs["prepare"],second.kwargs["transaction"])
+            self.assertEqual(first.args,second.args)
+
     def test_recovery(self):
         import hashlib
         import zlib
@@ -211,15 +224,33 @@ class Switch(unittest.TestCase):
         self.job.update(phase="wait")
         self.save()
         dell = Mock()
-        dell.run.side_effect=[("DellBoot1 84 "+self.job["id"]+"\nLabUpdate1 2 %08x 1\n"%zlib.crc32(data)).encode(),b"DellAccepted1"]
         before = self.job.copy()
         def fetch(name):
             self.job["until"] += 1
             self.save()
+            if name == "Live.bin":
+                return struct.pack("<IIII",0x3155504c,2,len(data),zlib.crc32(data))
             return data if name.endswith(".efi") else key.sign(data)
         dell.fetch.side_effect = fetch
+        board = ("DellBoot1 84 "+self.job["id"]+"\nLabUpdate1 2 %08x 1\n"%zlib.crc32(data)).encode()
+        self.job.update(prepare="cd"*16,diagnose=True)
+        self.save()
+        dell.run.side_effect=[board,b"LiveQueued1"]
+        bridge.native(dell,self.job.copy())
+        self.assertTrue(bridge.event(self.job,"ssh",False))
+        self.assertFalse(bridge.event(self.job,"confirmed",False))
+        self.assertEqual(dell.run.call_args.args[0],"dell L"+"cd"*16+"\nexit")
+        self.job=before.copy()
+        self.save()
+        dell.run.side_effect=[board]
+        dell.fetch.side_effect=lambda name: b"bad" if name=="Live.bin" else fetch(name)
         bridge.native(dell,before)
-        dell.transfer.assert_called_once_with("Live.bin",struct.pack("<IIII",0x3155504c,2,len(data),zlib.crc32(data)))
+        self.assertFalse(bridge.event(self.job,"confirmed",False))
+        dell.fetch.side_effect=fetch
+        dell.run.side_effect=[board,b"DellAccepted1"]
+        bridge.native(dell,before)
+        dell.transfer.assert_not_called()
+        self.assertEqual(dell.fetch.call_args.args,("Live.bin",))
         self.assertTrue(bridge.event(self.job,"confirmed",False))
         path.write_bytes(payload[:-1])
         self.assertIsNone(bridge.bundle(self.job))

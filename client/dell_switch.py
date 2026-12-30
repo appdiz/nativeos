@@ -73,7 +73,7 @@ def bundle(job):
 
 def native(dell, job):
     # A diagnostic boot must expire even when a network profile works.
-    if job.get("diagnose") and job["phase"] != "probe":
+    if job.get("diagnose") and not job.get("prepare") and job["phase"] != "probe":
         if job["phase"] not in ("go","wait") or event(job,"ssh",False):
             return
         board = dell.run("board\nexit")
@@ -94,17 +94,26 @@ def native(dell, job):
         slot = int(update[1])
         if not data or slot not in (1,2) or int(update[2],16) != zlib.crc32(data[96:]):
             return
-        event(job, "trial")
+        if job.get("prepare"):
+            if event(job,"ssh",False):
+                return
+        else:
+            event(job, "trial")
         name = "LabA" if slot == 1 else "LabB"
         if dell.fetch(name+".efi") != data[96:] or dell.fetch(name+".sig") != data[32:96]:
+            return
+        marker = struct.pack("<IIII",0x3155504C,slot,len(data)-96,int(update[2],16))
+        if not job.get("prepare") and dell.fetch("Live.bin") != marker:
             return
         # The controller extends the same trial while SFTP is reading the bank.
         current = read_job()
         if not current or current != dict(job, phase="wait", until=current["until"]) and current != job:
             return
         job = current
-        marker = struct.pack("<IIII",0x3155504C,slot,len(data)-96,int(update[2],16))
-        dell.transfer("Live.bin",marker)
+        if job.get("prepare"):
+            if b"LiveQueued1" in dell.run("dell L"+job["prepare"]+"\nexit"):
+                event(job,"ssh")
+            return
     elif update[3] == b"1":
         live = dell.fetch("Live.bin")
         if len(live) != 16 or struct.unpack("<II4xI", live) != (0x3155504C, int(update[1]), int(update[2],16)):
@@ -142,8 +151,18 @@ def last_native(offset, image):
         pass
 
 
-def switch(target, image=None, *, diagnose=False):
-    job = dict(id=secrets.token_hex(16), to=target)
+def rescue(image):
+    next_id = secrets.token_hex(16)
+    result = switch("O", image, diagnose=True, prepare=next_id)
+    if not result["native_ssh"] or "ip=1 " not in result["last_native"]:
+        raise SystemExit("UEFI promotion not authorized by a connected trial")
+    return switch("O", image, transaction=next_id)
+
+
+def switch(target, image=None, *, diagnose=False, prepare=None, transaction=None):
+    job = dict(id=transaction or secrets.token_hex(16), to=target)
+    if prepare:
+        job["prepare"] = prepare
     if diagnose:
         if image is None or target != "O":
             raise ValueError("A diagnostic requires a Native image")

@@ -104,6 +104,7 @@ unsafe extern "C" {
     fn lab_display(event: u32);
     fn lab_poweroff();
     fn lab_reboot();
+    fn lab_live(next:*const u8)->i32;
     fn lab_dell(commit:i32,id:*const u8)->i32;
     fn lab_can_reboot() -> i32;
     fn lab_fault() -> !;
@@ -219,6 +220,7 @@ enum Power { Off, Reboot }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Command<'a> {
+    Live([u8;16]),
     Dell(bool,[u8;16]),
     WifiJoin,
     SelectWifi(&'a [u8]),
@@ -247,6 +249,7 @@ fn parse(s: &str) -> Command<'_> {
                 *v=byte;
             }
             match t.as_bytes()[5] {
+                b'L'=>Command::Live(id),
                 b'P'=>Command::Dell(false,id),
                 b'C'=>Command::Dell(true,id),
                 _=>Command::Unknown,
@@ -406,6 +409,10 @@ async fn answer(cmd: Command<'_>, runnable: &core::cell::Cell<bool>, out: &mut R
   Command::SelectWifi(name)=>{
     if unsafe { offload(|| lab_wifi_select(name.as_ptr(),name.len())) }.await!=0 {out.write_str("Checking selected WPA2 network. Use wifi for status.\r\n")}
     else {out.status=1;out.write_str("Radio busy or unavailable.\r\n")}
+  },
+  Command::Live(id)=>{
+    if unsafe {offload(|| lab_live(id.as_ptr()))}.await==1 {out.write_str("LiveQueued1\r\n")}
+    else {out.status=1;out.write_str("LiveRejected1\r\n")}
   },
   Command::Dell(commit,id)=>{
     if unsafe {offload(|| lab_dell(commit as i32,id.as_ptr()))}.await==1 {out.write_str("DellAccepted1\r\n")}

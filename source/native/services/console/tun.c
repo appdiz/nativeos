@@ -417,6 +417,7 @@ int esp_blocks(int wr,uint32_t rel,unsigned count,uint8_t *buf){
 }
 void lab_poweroff(void){fprintf(stderr,"mock poweroff\n");}
 void lab_reboot(void){fprintf(stderr,"mock reboot\\n");}
+int lab_live(const uint8_t *id){return id[0]==0xab;}
 int lab_dell(int commit,const uint8_t *id){return commit&&id[0]==0xab&&id[15]==0xcd;}
 int lab_can_reboot(void){return 1;}
 static uint16_t test_order[2]={0,1},test_next;

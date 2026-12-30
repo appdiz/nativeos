@@ -1,4 +1,4 @@
-// Only two fixed destinations. No paths or plaintext credentials in NVRAM.
+// Fixed destinations only. No paths or plaintext credentials in NVRAM.
 typedef struct {UINT8 media[16],bytes[153];UINT32 checksum;} Deferred;
 static UINT8 paired_media[16];
 static unsigned probe_result;
@@ -42,6 +42,37 @@ static int input_valid(Deferred *d){
     for(unsigned i=0;i<9;i++)if(d->bytes[i]>control_max[i])return 0;
     return 1;
 }
+// Bind promotion to a second signed trial, never to an ordinary reboot.
+typedef struct {LabUpdate prior,candidate;UINT8 next[16];} LiveRequest;
+static LabUpdate prior_live;
+static int valid_marker(const LabUpdate *u){
+    return u->magic==LAB_UPDATE_MAGIC&&(u->slot==1||u->slot==2)&&u->size>=512&&u->size<=4194304;
+}
+int lab_live(const UINT8 *next){
+    if(!perf.trial||dell_session.phase!='T'||!dell_limit||ticks()>=dell_limit||
+       !valid_marker(&prior_live)||!valid_marker(&perf.update)||prior_live.slot==perf.update.slot||
+       eq(next,dell_session.id,16))return 0;
+    LiveRequest request={prior_live,perf.update,{0}};
+    cp(request.next,next,16);
+    return defer_file(L"LabLive",(const UINT8 *)&request,sizeof request);
+}
+static void live_boot(EFI_FILE_HANDLE root){
+    CHAR16 *path=L"\\EFI\\OptiPlexLab\\Live.bin";
+    LabUpdate old;
+    Deferred d;
+    DellBoot boot;
+    if(read_exact(root,path,&old,sizeof old)!=1||!valid_marker(&old))return;
+    prior_live=old;
+    if(!deferred_read(L"LabLive",&d)||!dell_read(L"DellBoot",6,&boot)||
+       boot.phase!='T'||boot.os!='O')return;
+    LiveRequest request;
+    cp((UINT8 *)&request,d.bytes,sizeof request);
+    if(!eq(boot.id,request.next,16)||!valid_marker(&perf.update)||old.slot==perf.update.slot||
+       !eq((UINT8 *)&old,(UINT8 *)&request.prior,sizeof old)||
+       !eq((UINT8 *)&perf.update,(UINT8 *)&request.candidate,sizeof old))return;
+    if(RT->SetVariable(L"LabLive",&dell_guid,0,0,NULL))return;
+    if(!disk_save(root,path,&perf.update,sizeof old))disk_save(root,path,&old,sizeof old);
+}
 static void deferred_boot(EFI_HANDLE device,const UINT8 *id){
     EFI_FILE_HANDLE root=LibOpenRoot(device);
     if(!root)return;
@@ -81,6 +112,7 @@ static void deferred_boot(EFI_HANDLE device,const UINT8 *id){
         }
     }
     if(perf.trial){
+        live_boot(root);
         CHAR16 *probe=L"\\workspace\\lab-probe.bin";
         int old=read_exact(root,probe,&d,sizeof d);
         if(!old||(old==1&&input_valid(&d)&&eq(d.bytes+10,(const UINT8*)"TEST",4))){

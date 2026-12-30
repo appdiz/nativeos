@@ -171,7 +171,9 @@ def main(target="OptiPlex"):
                 if args.action.startswith("wifi"):
                     import enroll
                     return enroll.run(args.action, trial)
-                return dell_switch.switch("O", trial, diagnose=args.action == "diagnose")
+                if args.action == "rescue":
+                    return dell_switch.rescue(trial)
+                return dell_switch.switch("O", trial, diagnose=True)
             return dell_switch.switch(args.destination[0].upper())
     project = target == "ProjectOS"
     root = PROJECT if project else HERE

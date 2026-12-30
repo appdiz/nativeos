@@ -14,10 +14,11 @@
 static void radio_entry(EFI_HANDLE device){
     EFI_FILE_HANDLE root=LibOpenRoot(device),file=NULL;
     if(!root)return;
-    // Paired trial only. quz_run verifies the same digest on both paths.
+    // All paired boots. quz_run verifies the same digest on both paths.
     UINTN bytes=0;
     boot_read_file(root,L"\\workspace\\firmware\\iwlwifi-QuZ-a0-jf-b0-77.ucode",
                    &quz_boot_image,QUZ_BYTES,QUZ_BYTES,&bytes);
+    if(!perf.trial){root->Close(root);return;}
     UINT64 mode=EFI_FILE_MODE_READ|EFI_FILE_MODE_WRITE|EFI_FILE_MODE_CREATE;
     if(!EFI_ERROR(root->Open(root,&file,L"\\workspace\\dell-radio.log",mode,0))){
         UINT8 record[192]={0};
@@ -56,7 +57,7 @@ EFI_STATUS efi_main(EFI_HANDLE image,EFI_SYSTEM_TABLE *sys){
             ws_portable(boot->media);
             paired_usb=1;
             deferred_boot(loaded->DeviceHandle,boot->media);
-            if(perf.trial)radio_entry(loaded->DeviceHandle);
+            radio_entry(loaded->DeviceHandle);
             if(boot->unlocked==1){
                 cp(machine_key,boot->wifi,sizeof machine_key);
                 machine_ready=1;

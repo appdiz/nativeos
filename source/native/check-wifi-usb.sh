@@ -40,6 +40,8 @@ static void media_test(void){
     dell_session.id[0]=0xab;
     if(probe_result>=2&&controls[0]!=2)result("UEFI restore failed");
     if(probe_result==1){
+        UINT8 next[16]={0xcd};
+        if(!lab_live(next))result("queue Live failed");
         UINT8 sample[153]={'W','P','F','1'};
         if(!defer_file(L"LabWifi",sample,sizeof sample))result("queue profile failed");
     }else if(profile_state!='P')result("profile readback failed");
@@ -60,7 +62,8 @@ static void media_test(void){
     result("PASS signed USB Native workspace and remote EFI write, PS/2 keyboard and pointer");
 }
 EOF
-sed -i 's/paired_usb=1;/paired_usb=1;perf.trial=1;/' "$t/source/native/boot/entry.h"
+# Simulate the dual menu's volatile handoff on the disposable paired disk.
+sed -i '/paired_usb=1;/a\            DellBoot test_boot={.magic={68,83,49},.phase=84,.os=79,.id={0xcd},.start=__builtin_ia32_rdtsc()}; if(!dell_write(L"DellBoot",6,\&test_boot))return EFI_DEVICE_ERROR;' "$t/source/native/boot/entry.h"
 sed -i '/^static void run(void) __attribute__/i#include "test-media.h"' "$t/source/native/native.c"
 sed -i '/^    network_loop();/i\    media_test();' "$t/source/native/native.c"
 bash "$t/source/native/build.sh" --dell-debug
@@ -74,6 +77,15 @@ from pathlib import Path
 import sys,pair_wifi
 t=Path(sys.argv[1])
 pair_wifi.create(t/"bundle",t/"media",t/"lab")
+import struct,zlib
+files=t/"media/EFI/OptiPlexLab"
+data=(files/"Native.efi").read_bytes()
+for slot,bank in enumerate(("LabA","LabB"),1):
+    for ext in (".efi",".sig"):
+        (files/(bank+ext)).write_bytes((files/("Native"+ext)).read_bytes())
+    marker=struct.pack("<IIII",0x3155504c,slot,len(data),zlib.crc32(data))
+    (t/bank).write_bytes(marker)
+(files/"Live.bin").write_bytes((t/"LabA").read_bytes())
 PY
 img="$t/usb.img"
 truncate -s 128M "$img"
@@ -81,6 +93,7 @@ mkfs.fat -F32 "$img" >/dev/null
 mcopy -s -i "$img" "$t/media/"* ::/
 cp "$OVMF_VARS" "$t/vars"
 for cycle in 1 2;do
+mcopy -i "$img" "$t/LabB" ::EFI/OptiPlexLab/Try.bin
 : > "$t/log"
 rc=0
 {
@@ -100,6 +113,9 @@ rc=0
     -drive if=none,id=stick,format=raw,file="$img" -device usb-storage,bus=x.0,drive=stick,bootindex=1 \
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 -debugcon file:"$t/log" -monitor stdio >"$t/monitor" || rc=$?
 cat "$t/log"
+expected=LabA
+if [[ $cycle == 2 ]]; then expected=LabB; fi
+cmp "$t/$expected" <(mtype -i "$img" ::EFI/OptiPlexLab/Live.bin)
 test "$rc" = 1
 grep -q 'PASS signed USB' "$t/log"
 mtype -i "$img" ::workspace/dell-radio.log | grep -a -q '^DellRadio1 crc=.* tx=ab000000000000000000000000000000 ps2=1/1'
