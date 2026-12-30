@@ -106,9 +106,4 @@ static inline int compose_slice(Strips *work,const uint32_t *base,
     if(changed)display_finish();
     return 1;
 }
-static inline void compose_strips(Strips *work,const uint32_t *base,
-                                  Layers paint,const void *previous,const void *next,
-                                  const Damage *regions,unsigned count){
-    compose_slice(work,base,paint,previous,next,regions,count,NULL);
-}
 #endif

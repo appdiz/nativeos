@@ -9,22 +9,22 @@ static UINT8 page[4096] __attribute__((aligned(4096)));
 static void host_deadlines(void){
     static XHost hosts[MAX_DEVICES];
     xhosts=hosts;xhost_count=MAX_DEVICES;
-    assert(usb_delay(100,500)==500);
+    assert(usb_window(100,500,0)==500);
     // Unavailable and failed hosts must not hide a later host's wake.
     hosts[0].state=1;
     XHost *a=hosts+1,*b=hosts+MAX_DEVICES-1;
     a->state=b->state=10;a->mode=2;b->mode=1;
     a->due=500;b->due=120;
-    assert(usb_delay(100,500)==20);
-    b->due=0;assert(usb_delay(100,500)==400);
-    b->seen=1;assert(!usb_delay(100,500));
+    assert(usb_window(100,500,0)==20);
+    b->due=0;assert(usb_window(100,500,0)==400);
+    b->seen=1;assert(!usb_window(100,500,0));
     assert(usb_window(100,500,1)==400&&b->seen==1);
-    assert(usb_window(100,8,1)==8&&!usb_delay(100,8));
+    assert(usb_window(100,8,1)==8&&!usb_window(100,8,0));
     b->due=104;assert(usb_window(100,8,1)==4);
     usb_more=1;assert(!usb_window(100,8,1));
     usb_more=0;b->due=0;
     b->seen=0;b->mode=0;a->due=0;
-    assert(usb_delay(100,hz)==hz/1000);
+    assert(usb_window(100,hz,0)==hz/1000);
     xhosts=NULL;xhost_count=0;
     puts("PASS xHCI deadlines across full PCI inventory, failed hosts, shared IRQ and polling");
 }
@@ -83,7 +83,7 @@ int main(void){
     xc.state=X_RUNNING;xc.mode=1;
     UINT64 first=repeat_due;
     unsigned tail=desk.tail;
-    assert(usb_delay(first-5,100)==5);
+    assert(usb_window(first-5,100,0)==5);
     usb_repeats(first-1);
     assert(desk.tail==tail);
     usb_repeats(first);

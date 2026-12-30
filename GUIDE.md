@@ -22,7 +22,9 @@ The [portable guide](source/native/media/README.md) covers Live, install require
 
 The production test creates its own files in a temporary directory. It runs a Live session, cancels an installation, verifies the original disk hash, installs to an empty partition, checks for rejected repeat installs, installs both apps, the audio profile and the HDA filter, exercises TinyCC and a local C window, verifies offline compiler removal and reinstall across cold boots without the ISO and checks adjacent bytes and the FAT filesystem. It does not mount a host drive or use the network.
 
-See [Store signing](source/native/packages/README.md) before making a release. Version 21.1 pins the owner’s public key. Keep the signing file outside the repository and retain a protected backup of the signing account. Verify live downloads with the optional [network test](source/native/network/https/README.md). The manual [release workflow](.github/workflows/native-preview.yml) on the 2026 mirror builds and tests on main. It stages an ISO, catalogue and checksums for review in a draft release. Ordinary main pushes keep using the separate source mirror workflow.
+Push the tested `main` commit to both [terrafirma2021/nativeos](https://github.com/terrafirma2021/nativeos) and [terrafirma2026/nativeos](https://github.com/terrafirma2026/nativeos). Verify that both remote branch IDs match `git rev-parse main`. GitHub Pages publishes `docs/` from the 2026 repository.
+
+See [Store signing](source/native/packages/README.md) before making a release. Version 21.1 pins the owner’s public key. Keep the signing file outside the repository and retain a protected backup of the signing account. Verify live downloads with the optional [network test](source/native/network/https/README.md). The manual [release workflow](.github/workflows/native-preview.yml) on the 2026 repository builds and tests `main`. It stages an ISO, catalogue and checksums for review in a draft release.
 
 ### Install to a drive
 

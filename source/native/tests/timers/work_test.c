@@ -38,9 +38,9 @@ int main(void){
     assert(!pump(72,100)&&b.result==IO_DONE&&!a.result&&!c.result);
     assert(!io_window(72,100)&&pump(72,100)==9&&io_window(73,100)==8);
     assert(!pump(81,100)&&c.result==IO_TIMEOUT&&usb.calls==2);
-    assert(!io_take(&a)&&io_take(&b)==IO_DONE&&io_take(&c)==IO_TIMEOUT);
-    assert(!io_work&&pump(98,100)==100&&disk.calls==4);
-    puts("PASS independent I/O, same-owner exclusion, deadline ordering, exact-once completion and live join");
+    assert(!pump(90,100)&&a.result==IO_TIMEOUT&&b.result==IO_DONE&&c.result==IO_TIMEOUT);
+    assert(!io_work&&pump(98,100)==100&&disk.calls==5);
+    puts("PASS independent I/O, same-owner exclusion, deadline ordering and exact-once completion");
     disk.due=6;usb.due=3;usb.ready=0;
     assert(io_submit(&b,check,&usb,&usb)&&io_submit(&a,check,&disk,&disk));
     assert(pump(UINT64_MAX-1,100)==5&&io_window(1,100)==2);

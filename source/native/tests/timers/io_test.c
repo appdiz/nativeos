@@ -85,7 +85,9 @@ static void probe_paths(void){
     assert(io_submit(&claim,delay_step,&saved_rate,&nv));
     assert(io_probe(second_probe,&calls,&nv,100,10)==IO_FAILED&&calls==2&&parks==2);
     assert(io_await(delay_step,NULL,&nv,100)==IO_FAILED);
-    assert(!io_take(&claim)&&!io_work);
+    assert(io_work==&claim&&claim.result==IO_PENDING);
+    io_advance(&(Engine){saved_rate,100});
+    assert(!io_work&&claim.result==IO_DONE);
     puts("PASS conflicting foreground probe rejected before consuming a queued completion");
     RegisterCheck phy={&word,1u<<31,1u<<31,4,0};
     assert(register_match(&phy,(void *)&word,100,10)&&phy.value==0x80001234u&&parks==3);

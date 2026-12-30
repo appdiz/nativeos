@@ -42,7 +42,7 @@ static void move(const Scene *a,const Scene *b){
         if(a)areas[count++]=a->window;
         areas[count++]=b->window;
     }
-    if(!slicing){compose_strips(&tmp,background,draw,a,b,areas,count);return;}
+    if(!slicing){assert(compose_slice(&tmp,background,draw,a,b,areas,count,NULL));return;}
     StripCursor cursor={0};
     do{
         cursor.wake=DISPLAY_WAKE();

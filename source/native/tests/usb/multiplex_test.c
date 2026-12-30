@@ -10,9 +10,14 @@ static UINT8 data[4096],input[4096],output[4096];
 static XHost hc;
 static XSlot disk,peer,*slots[2];
 static unsigned pass;
-// The fixture calls queued entries on the test stack. No task may switch
-// stacks while the initial inventory is being built.
-void io_switch(uint64_t **saved){(void)saved;assert(0);}
+// Run startup on the test stack. A missing BAR must never park a task.
+void io_switch(uint64_t **saved){
+    assert(executing&&saved==&executing->sp&&!executing->wait&&executing->run);
+    unsigned before=usb_starting;
+    executing->run();
+    assert(before==usb_starting+1);
+    executing->run=NULL;
+}
 
 static void setup(void){
     for(unsigned i=0;i<256;i++)events[i][3]=0;
@@ -176,14 +181,11 @@ static void startup(void){
     for(unsigned i=0;i<2;i++){
         XHost *c=xhosts+i;
         assert(c->state==1&&c->dev==devices+2*i&&c->task.run&&!c->events);
-        assert(!io_take(&c->task.work));
-        executing=&c->task;
-        c->task.run(); // Missing BAR fails before touching PCI or MMIO.
-        c->task.run=NULL;
-        executing=NULL;
-        assert(usb_starting==1-i&&!c->events);
     }
-    assert(!io_work&&usb_idle());
+    io_advance(&(Engine){0,100});
+    for(unsigned i=0;i<2;i++)
+        assert(xhosts[i].task.work.result==IO_DONE&&!xhosts[i].task.run&&!xhosts[i].events);
+    assert(!usb_starting&&!io_work&&!executing&&usb_idle());
 }
 static UINT32 halt_regs[5][2];
 static int halt_wait(IoRequest *r){

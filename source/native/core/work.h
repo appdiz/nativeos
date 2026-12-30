@@ -81,18 +81,3 @@ static void io_advance(Engine *e){
         if(io_work)io_work->due=0;
     }
 }
-// Transfer a still-live operation to an exclusive join. Never use this to
-// discard an in-flight DMA buffer. The driver must still retire the ticket.
-static inline int io_take(IoWork *w){
-    if(io_granted)return w->result; // Never unlink a record during traversal.
-    IoWork **at=&io_work;
-    while(*at&&*at!=w)at=&(*at)->next;
-    if(!*at&&io_incoming){
-        at=&io_incoming;
-        while(*at&&*at!=w)at=&(*at)->next;
-    }
-    if(!*at)return w->result;
-    *at=w->next;
-    w->next=NULL;
-    return IO_PENDING;
-}

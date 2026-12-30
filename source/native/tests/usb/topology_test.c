@@ -27,7 +27,7 @@ static void hosts(void){
         assert(!roots[order[n]][1+n/3].due);
         unsigned left=0;
         for(unsigned i=0;i<4;i++)left+=roots[i][1].due+roots[i][2].due;
-        assert(left==5-n&&usb_delay(ticks(),100)==(left?0:100));
+        assert(left==5-n&&usb_window(ticks(),100,0)==(left?0:100));
         assert(hc[0].seen==usb_irqs&&hc[2].seen==usb_irqs&&hc[3].seen==usb_irqs);
     }
     // A shared IRQ can cover more than one event batch on a different
@@ -37,9 +37,9 @@ static void hosts(void){
     for(unsigned i=0;i<33;i++)burst[i][3]=(37<<10)|1;
     usb_irqs++;
     usb_service();
-    assert(!roots[0][1].due&&hc[2].head==32&&usb_more&&!usb_delay(ticks(),100));
+    assert(!roots[0][1].due&&hc[2].head==32&&usb_more&&!usb_window(ticks(),100,0));
     usb_service();
-    assert(hc[2].head==33&&!usb_more&&usb_delay(ticks(),100)==100);
+    assert(hc[2].head==33&&!usb_more&&usb_window(ticks(),100,0)==100);
     xhosts=NULL;xhost_count=0;
 }
 static void slot_ids(void){

@@ -39,6 +39,6 @@ int main(void){
     assert(wa.result==IO_FAILED && !channel_busy(&a.lease) && !io_busy(&a));
     uint32_t fresh=channel_begin(&a.lease,600);
     assert(fresh && !channel_retire(&a.lease,a.ticket) && channel_active(&a.lease,fresh));
-    assert(channel_retire(&a.lease,fresh) && !io_work && io_take(&wb)==IO_DONE);
+    assert(channel_retire(&a.lease,fresh) && !io_work && wb.result==IO_DONE);
     puts("PASS independent owners, conflict, DMA detach, late completion");
 }

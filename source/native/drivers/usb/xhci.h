@@ -505,9 +505,6 @@ static inline UINT64 usb_window(UINT64 now,UINT64 delay,int reserve){
     for(unsigned i=0;i<xhost_count&&delay;i++)delay=xdelay(xhosts+i,now,delay,reserve);
     return delay;
 }
-static inline UINT64 usb_delay(UINT64 now,UINT64 delay){
-    return usb_window(now,delay,0);
-}
 // Preserve exclusive foreground claims. Parked USB requests register
 // their TRBs instead, so any pass can also drain HID and isochronous data.
 static void usb_progress(void *owner){

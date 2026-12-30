@@ -11,7 +11,7 @@ static void vm_usb_service(void){
     usb_service();
 }
 static UINT64 vm_usb_delay(UINT64 now,UINT64 delay){
-    delay=usb_delay(now,delay);
+    delay=usb_window(now,delay,0);
     return io_work?io_window(now,delay):delay;
 }
 // Instrumented VM build only. Never run these writes against real disks.
