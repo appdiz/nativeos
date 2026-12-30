@@ -139,6 +139,7 @@ static void sta_data(const UINT8 *f,unsigned len){
         if(sta.ip.addr==wired.addr){sta_stop("Wi-Fi / conflicting address");return;}
         sta.expiry=ticks();sta.phase=STA_UP;wifi.status="Wi-Fi connected / WPA2";
     }else{
+        wireless_input(ether,n,sta.local,sta.ip.addr);
         unsigned bytes=lease_respond(ether,n,sta.local,sta.ip.addr);
         if(bytes&&sta_send(ether,bytes)){
             if(be16(ether+12)==0x806)sta.arp++;else sta.ping++;

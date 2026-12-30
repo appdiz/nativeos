@@ -27,9 +27,9 @@ static void cache_snapshot(MemoryTypes *m,CpuId cpu){
     m->root=cr3&m->mask;
 }
 // The allocator and PAT writer keep their existing platform restrictions.
-// Other Intel CPUs can still inspect the inherited mappings for display I/O.
-static MemoryTypes display_types;
-static const MemoryTypes *scanout_types=&policy;
+// Other Intel CPUs can still inspect the inherited mappings for display and radio I/O.
+static MemoryTypes firmware_types;
+static const MemoryTypes *inherited_types=&policy;
 static void cache_init(void){
     CpuId cpu=cpu_leaf(1,0);
 #ifndef NATIVE_VM_TEST
@@ -37,19 +37,19 @@ static void cache_init(void){
     if(!dell_skylake(vendor,cpu)){
         int intel=vendor.b==0x756e6547&&vendor.d==0x49656e69&&vendor.c==0x6c65746e;
         if(intel||(cpu.c&(1u<<31))){
-            cache_snapshot(&display_types,cpu);
-            scanout_types=&display_types;
+            cache_snapshot(&firmware_types,cpu);
+            inherited_types=&firmware_types;
         }
         return;
     }
 #else
-    (void)display_types;
+    (void)firmware_types;
 #endif
     cache_snapshot(&policy,cpu);
     if(policy.root)frame_type=span_type(&policy,(uintptr_t)screen.pixels,frame_bytes());
 }
 static int display_mapping(uint64_t address,uint64_t bytes,int registers){
-    unsigned type=span_type(scanout_types,address,bytes);
+    unsigned type=span_type(inherited_types,address,bytes);
     return type==MT_UC||(!registers&&type==MT_WC);
 }
 // EFI_MEMORY_WB advertises capability. Only admit verified WB subranges

@@ -28,6 +28,8 @@ static PciInfo hw_pci(unsigned i){
     }else if(hc){
         p.driver="Native xHCI";p.irq=hc->mode;p.ports=hc->ports;
         p.status=hc->state==X_RUNNING?DEVICE_RUNNING:DEVICE_STOPPED;
+    }else if(quz.dev==d){
+        p.driver="Intel QuZ";p.status=quz.ip?DEVICE_RUNNING:DEVICE_NO_LINK;
     }else if(wifi.dev==d){
         p.driver="Intel 8265";p.irq=wifi.irq;
         p.status=wifi.regs?DEVICE_NO_LINK:DEVICE_FAILED;
@@ -80,7 +82,7 @@ static UsbInfo hw_usb(unsigned i){
         i-=hc->used;
     }
     if(!s||!s->port||s->retiring)return (UsbInfo){0};
-    UsbInfo u={.controller=s->host->dev-devices,.port=s->port,.route=s->route,.vid=s->vid,.pid=s->pid,.cls=s->cls,
+    UsbInfo u={.controller=s->host->dev-devices,.port=s->port,.route=s->route,.vid=s->vid,.pid=s->pid,.wifi_usb=s->wifi_usb,.cls=s->cls,
         .protocol=s->protocol,.ready=s->ready,.ejected=s->ejected,.capacity=s->capacity,
         .ports=s->ports,.speed=s->speed,.diag=s->diag};
     if(s->mouse){u.interval_us=s->mouse->interval_us;u.report_rate=s->mouse->rate;}

@@ -46,7 +46,7 @@ static void contexts(XSlot *s,unsigned stride){
     slot=xcontext(s,0,2);
     assert(input[0]==4&&input[1]==1&&slot[0]>>27==1);
 }
-static void controls(XSlot *s){
+static void control_transfers(XSlot *s){
     EngineChannel *c=&s->ep0.channel;
     UINT64 status=xcontrol_post(s,0x680,0x100,0,data,18);
     assert(channel_pending(c)==1&&c->end);
@@ -115,6 +115,6 @@ int main(void){
     XSlot s={.host=&host,.slot=1,.port=4,.route=0x32,.speed=1,.tt=513,
              .input=(void *)input,.data=data,.ep0={transfers,0,1}};
     s.rx=s.tx=s.ep0;
-    contexts(&s,32);contexts(&s,64);controls(&s);hotplug();
+    contexts(&s,32);contexts(&s,64);control_transfers(&s);hotplug();
     puts("PASS xHCI contexts, bidirectional ISO masks, control directions and LED submission");
 }

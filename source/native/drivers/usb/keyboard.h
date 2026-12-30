@@ -7,6 +7,7 @@ typedef struct {
 } BootKeyboard;
 
 #include "keys.h"
+#include "../../input_prefs.h"
 #include "core/timers/units.h"
 static int repeatable(unsigned k){
     return (k>=HID_A&&k<=HID_0)||k==HID_BACKSPACE||(k>=HID_SPACE&&k<=HID_SLASH)||(k>=HID_HOME&&k<=HID_KP_PLUS)||
@@ -15,7 +16,7 @@ static int repeatable(unsigned k){
 static void keyboard_tick(BootKeyboard *kb,uint64_t now,uint64_t rate){
     if(!kb->due||tick_before(now,kb->due))return;
     desktop_key(kb->repeat,kb->mods|KEY_REPEAT);
-    kb->due=now+ticks_for(rate,1,30);
+    kb->due=now+ticks_for(rate,1,15+15*controls[7]);
 }
 static unsigned keyboard_report(BootKeyboard *kb,const unsigned char data[8],uint64_t now,uint64_t rate){
     unsigned mods=data[0],gui=mods&MOD_GUI,actions=0;
@@ -59,7 +60,7 @@ static unsigned keyboard_report(BootKeyboard *kb,const unsigned char data[8],uin
         for(unsigned t=2;t<j;t++)if(k==data[t])seen=1;
         if(k>=HID_A&&k<0xe0&&!seen){
             kb->repeat=k;
-            kb->due=repeatable(k)&&!(mods&MOD_SHORTCUT)?now+ticks_for(rate,400,1000):0;
+            kb->due=repeatable(k)&&!(mods&MOD_SHORTCUT)?now+ticks_for(rate,200+200*controls[6],1000):0;
             desktop_key(k,mods);actions++;
         }
     }

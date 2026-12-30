@@ -4,9 +4,11 @@ from PIL import Image, ImageDraw, ImageFont
 data=bytearray()
 glyphs=[]
 # Hinted sizes for the compact controls, plus the 64 px master.
+extra=[192, 193, 194, 195, 199, 201, 202, 205, 211, 212, 213, 218, 220, 224, 225, 226, 227, 231, 233, 234, 237, 243, 244, 245, 250, 252, 180, 168]
+count=96+len(extra)
 for size in (64,11,12,13,14):
     font=ImageFont.truetype('/usr/share/fonts/truetype/ubuntu/Ubuntu-M.ttf',size)
-    for ch in [chr(x) for x in range(32,127)]+['°']:
+    for ch in [chr(x) for x in range(32,127)]+[chr(176)]+list(map(chr,extra)):
         l,t,r,b=font.getbbox(ch,anchor='ls')
         im=Image.new('L',(r-l,b-t))
         ImageDraw.Draw(im).text((-l,-t),ch,font=font,fill=255,anchor='ls')
@@ -17,11 +19,11 @@ if any(not -128<=v<=127 for g in glyphs for v in g[1:5]) or any(not 0<=g[5]<=327
 # Hinted letters keep their direct byte offsets. The master uses one index
 # per scanline, so repeated blank space and stems share immutable bytes.
 master,rows,faces=bytearray(),[],[]
-base=glyphs[96][0]
+base=glyphs[count][0]
 for i,(at,left,top,w,h,advance) in enumerate(glyphs):
-    offset=at-base if i>=96 else len(rows)
+    offset=at-base if i>=count else len(rows)
     faces.append((offset,left,top,w,h,advance))
-    if i>=96:continue
+    if i>=count:continue
     for start in range(at,at+w*h,w):
         row=data[start:start+w]
         pos=master.find(row)

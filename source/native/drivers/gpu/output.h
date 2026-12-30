@@ -27,7 +27,12 @@ static void output_center(int *x,int *y){
 // Walk only the seams crossed by this HID report. A nearest-point clamp
 // can jump through an empty corner to a different monitor at high speed.
 // The first edge is measured from pixel centres in half-pixel units.
+#include "../../input_prefs.h"
 static void output_move(int *x,int *y,int dx,int dy){
+    int scale=1+controls[0];
+    if(controls[1]&&(dx>4||dx< -4||dy>4||dy< -4))scale++;
+    dx=(int)(((long long)dx*scale+(dx>0?1:-1))/2);
+    dy=(int)(((long long)dy*scale+(dy>0?1:-1))/2);
     if(outputs.count<2){
         *x=output_bound(*x+dx,0,(int)screen.width-1);
         *y=output_bound(*y+dy,0,(int)screen.height-1);

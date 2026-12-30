@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source ./fixture.sh -DCHECK_TINYCC_STORE
 start_server
+client -i good lab@192.0.2.2 'dell Cab0000000000000000000000000000cd' | grep DellAccepted1
+if client -i good lab@192.0.2.2 'dell Cbad'; then exit 1; else test "$?" = 127; fi
 client -i good lab@192.0.2.2 status | grep 'Desktop | core 0 active clock 3100 MHz'
 client -i good lab@192.0.2.2 nvme | grep 'NVMe 15b7:5030'
 client -i good lab@192.0.2.2 'store list' >storeout

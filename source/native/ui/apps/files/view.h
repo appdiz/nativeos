@@ -88,7 +88,7 @@ static void file_click(Bounds b,int x,int y,int right){
     unsigned long long now=ui_ms();
     desk.last_win=-1;
     if(right){popup(computer()?MENU_DRIVE:MENU_FILE,x,y,APP_FILES);desk.last_row=-1;}
-    else if(desk.last_row==browser.sel&&now-desk.last_click<450){
+    else if(desk.last_row==browser.sel&&now-desk.last_click<(250u+150u*controls[4])){
         desk.last_row=-1;file_command(ACT_OPEN);
     }else{desk.last_row=browser.sel;desk.last_click=now;}
 }

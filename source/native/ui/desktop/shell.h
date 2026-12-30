@@ -126,7 +126,7 @@ static void desktop_start(void){
         b.y=area.y+clamp_value(b.y,1,area.h-b.h-1);
         desk.order[i]=i;desk.windows[i].b=b;
     }
-    desk.icon=-1;desk.locks=LOCK_NUM;
+    desk.icon=-1;desk.locks=controls[8]?LOCK_NUM:0;
     desk.last_row=desk.last_win=desk.last_section=desk.next_section=-1;
     desk.wall=surface->base;desk.solid=!desk.wall;
     desk.showing=1;

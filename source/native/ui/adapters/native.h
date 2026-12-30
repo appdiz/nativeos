@@ -44,7 +44,11 @@ static int ui_frequency(unsigned target){
     if(!lab_frequency(target,values))return 0;
     desk.last_target=values[0];return 1;
 }
-static const char *ui_wifi_status(void){return wifi.status;}
+
+
+static const char *ui_wifi_status(void){return radio_status();}
+#include "wifi_profile.h"
+
 static void saver_redraw(void){desk.dirty=1;}
 // Check held keys only when the timer expires. Do not interrupt a drag,
 // an outstanding shortcut, a queued input batch or a display mode trial.

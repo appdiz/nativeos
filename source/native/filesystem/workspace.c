@@ -94,12 +94,32 @@ static int code(FRESULT r){
     default:return 4;
     }
 }
+// Only a paired boot maps /efi and /workspace onto its own removable FAT32 volume.
+static uint8_t boot_id[16];
+static unsigned portable,boot_drive;
+void ws_portable(const uint8_t *id){
+    memcpy(boot_id,id,sizeof boot_id);
+    portable=1;
+}
+static int paired_volume(unsigned i){
+    if(!portable||boot_drive||media[i].nt||usb_fs[i].fs_type!=FS_FAT32)return 0;
+    char path[]="2:/EFI/OptiPlexLab/Lab.id";
+    path[0]+=(char)i;
+    FIL f;
+    if(f_open(&f,path,FA_READ)!=FR_OK)return 0;
+    uint8_t id[16];
+    UINT n=0;
+    int ok=f_size(&f)==sizeof id&&f_read(&f,id,sizeof id,&n)==FR_OK&&
+           n==sizeof id&&!memcmp(id,boot_id,sizeof id);
+    return f_close(&f)==FR_OK&&ok;
+}
 #ifdef NATIVE_PORTABLE
 #include "install_fat.h"
 extern int portable_live(void);
 extern unsigned portable_seed(const uint8_t **);
 #endif
 int ws_mount(void){
+    if(portable)return 0;
     FILINFO f;
 #ifdef NATIVE_PORTABLE
     // Only a dedicated, revalidated installation volume or the RAM disk
@@ -129,6 +149,7 @@ int ws_mount(void){
 }
 // Under the volume lock, invalidate handles before another disk can reuse this path.
 static void usb_detach(unsigned i){
+    if(boot_drive==i+2)boot_drive=ready=efi_ready=0;
     mount_generation[i+2]++;
     snapshot[i+2]=(SpaceSnapshot){0};
     if(usb_present[i])changes[i+2]++;
@@ -167,7 +188,7 @@ int ws_usb_mount(unsigned i){
     usb_detach(i);
     usb_ready[i]=usb_attach(i);
     if(!usb_ready[i])usb_detach(i);
-    else space_prime(i+2);
+    else{if(paired_volume(i)){boot_drive=i+2;ready=efi_ready=1;}space_prime(i+2);}
     return usb_ready[i];
 }
 int ws_usb_eject(unsigned i){
@@ -239,7 +260,7 @@ static int resolve(const char *s,char *dst){
     for(unsigned p=0;p<FF_VOLUMES;p++){
         if(volume_name[p][first]||memcmp(s,volume_name[p],first))continue;
         if(!mounted(p))return s[first]?3:p>=2?2:4;
-        dst[0]='0'+p;dst[1]=':';
+        dst[0]='0'+(boot_drive&&p<2?boot_drive:p);dst[1]=':';
         strcpy(dst+2,p==0?s:s[first]?s+first:"/");
         return 0;
     }

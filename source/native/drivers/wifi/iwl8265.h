@@ -45,19 +45,15 @@ static void iwl_stopped(void){
     channel_quiesce(&iwl_pages);
 }
 #define IW(off) (*(volatile UINT32 *)(wifi.regs+(off)))
-static void wifi_probe(void){
-    for(unsigned i=0;i<device_count;i++){
-        Device *d=devices+i;
-        if((d->class_rev>>8)!=0x028000||d->id!=0x24fd8086)continue;
-        wifi.dev=d;
-        wifi.regs=device_mapping(d,0,8192,1);
-        if(!wifi.regs){wifi.status="Registers unavailable";return;}
-        wifi.rev=IW(0x28);wifi.rf=IW(0x9c);
-        if(wifi.rev==~0u||IW(0x24)==~0u){wifi.regs=NULL;wifi.status="Device asleep";return;}
-        wifi.blocked=!(IW(0x24)&(1u<<27));
-        wifi.status=wifi.blocked?"Radio blocked":"Controller detected";
-        return;
-    }
+static int iwl_probe(Device *d){
+    wifi.dev=d;
+    wifi.regs=device_mapping(d,0,8192,1);
+    if(!wifi.regs){wifi.status="Registers unavailable";return 0;}
+    wifi.rev=IW(0x28);wifi.rf=IW(0x9c);
+    if(wifi.rev==~0u||IW(0x24)==~0u){wifi.regs=NULL;wifi.status="Device asleep";return 0;}
+    wifi.blocked=!(IW(0x24)&(1u<<27));
+    wifi.status=wifi.blocked?"Radio blocked":"Controller detected";
+    return 1;
 }
 static int iwl_wait(unsigned reg,unsigned mask,unsigned value,unsigned ms){
     RegisterCheck r={wifi.regs+reg,mask,value,4,0};
@@ -340,7 +336,7 @@ static __attribute__((cold)) void wifi_prepare(int start){
         if(start<WIFI_SCAN)return;
         Device *dev=wifi.dev;
         zero((UINT8 *)&wifi,sizeof wifi);
-        wifi.status="Radio offline";wifi_probe();
+        wifi.status="Radio offline";iwl_probe(dev);
         if(!wifi.regs||wifi.dev!=dev)return;
     }
     wifi.want_scan=start>=WIFI_SCAN;
@@ -357,7 +353,7 @@ static __attribute__((cold)) void wifi_prepare(int start){
     pages_put((UINTN)b);
 }
 static void wifi_install_scan(void){wifi_prepare(WIFI_SCAN);}
-static __attribute__((cold)) void wifi_load(int start){
+static __attribute__((cold)) void iwl_load(int start){
     if(!wifi.dev||!wifi.regs||wifi.owned||wifi.dma||radio_busy()||io_busy(&wifi))return;
     if(start==WIFI_UI_SCAN){
         wifi.status=task_start(&radio_task,&wifi,wifi_install_scan)?

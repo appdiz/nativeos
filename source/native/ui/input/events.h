@@ -19,5 +19,7 @@ static void queue_input(UiInput e){
 }
 static void desktop_key(unsigned key,unsigned mods){queue_input((UiInput){.key=key,.mods=mods});}
 static void desktop_mouse(int x,int y,int buttons,int wheel){
+    if(controls[2])wheel=-wheel;
+    if(controls[3])buttons=(buttons&~3)|((buttons&1)<<1)|((buttons&2)>>1);
     queue_input((UiInput){0,0,grid_x(x),grid_y(y),buttons,wheel});
 }

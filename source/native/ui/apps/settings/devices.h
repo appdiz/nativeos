@@ -126,8 +126,10 @@ static char *hw_address(char *s,unsigned a){
 static const char *device_model(void){return *model_name?model_name:"Computer";}
 static const char *device_pci_type(PciInfo p){
     if(p.id==0x816810ec)return "Realtek Ethernet";
-    if(p.id==0x24fd8086)return "Intel Wireless";
-    if((p.id&65535)==0x8086&&(p.cls>>16)==3)return "Intel Graphics";
+    if(p.id==0x24fd8086||p.id==0xa0f08086)return "Intel Wireless";
+    const char *model=mt792x_pci(p.id);
+    if(model)return model;
+    if(p.id==0x19128086)return "Intel Graphics";
     return pci_class_name(p.cls,0);
 }
 static unsigned device_label(uint64_t key,char *out,unsigned cap){

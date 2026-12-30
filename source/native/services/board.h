@@ -60,7 +60,38 @@ static void rtc_report(Report *r){
     SAY(" ");rnumber(r,t.Hour,10,2);SAY(":");rnumber(r,t.Minute,10,2);SAY(":");rnumber(r,t.Second,10,2);
     SAY(" (derived from the boot clock sample and elapsed ticks)\r\n");
 }
+// Only controller state and counts. Never collect keys, SSIDs or user input.
+static void radio_report(Report *r,int counters){
+    SAY("DellRadio1 crc=");HEX(perf.update.crc,8);
+    if(dell_session.phase=='T'){
+        SAY(" tx=");
+        for(unsigned j=0;j<16;j++)HEX(dell_session.id[j],2);
+    }
+    SAY(" ps2=");DEC(ps2.active);SAY("/");DEC(ps2.aux);
+    SAY(" pci=");
+    Device *d=pci_class(0x028000);
+    HEX(d?d->id:0,8);
+    if(counters){SAY(" ev=");DEC(ps2.presses);SAY("/");DEC(ps2.motions);}
+    SAY(" save=");DEC(probe_result);SAY(" prof=");char st[]={profile_state,0};SAY(st);
+    SAY(" tpm=");DEC(machine_ready);
+    SAY(" aps=");DEC(wlan.count);
+    SAY(" ip=");DEC(!!wireless_ip());
+    SAY(" ws=");DEC(ws_ready());SAY(" fw=");DEC(!!quz_boot_image);
+    for(unsigned i=0;i<xhost_count;i++){
+        XHost *hc=xhosts+i;
+        for(unsigned j=0;j<hc->used;j++){
+            XSlot *s=hc->slots_used[j];
+            if(!s||s->cls!=USB_STORAGE)continue;
+            SAY(" usb=");DEC(s->ready);DEC(s->writable);DEC(s->protection);DEC(s->cache);
+            SAY("/");HEX(s->sense,6);
+            goto found_disk;
+        }
+    }
+found_disk:
+    SAY(" status=");SAY(radio_status()?radio_status():"unknown");ENDL();
+}
 static void board_report(Report *r){
+    radio_report(r,1);
     SAY(manufacturer);SAY(" ");SAY(model_name);ENDL();
     SAY("PCI functions ");DEC(device_count);SAY(" | Ethernet ");if(nic_key)bdf(r,pci_device(nic_key));
     SAY(" | ");SAY(storage_name());
@@ -118,9 +149,18 @@ __attribute__((cold)) int lab_board(unsigned code,unsigned char *dst,unsigned ca
     case 53:gpu_report(r);break;
     case 54:desktop_report(r,12);break;
     case 44:case 45:case 46:case 50:
-        if(code!=44)wifi_load(code==50?WIFI_SCAN:code==46?WIFI_BOOT:WIFI_VERIFY);
-        SAY(wifi.status);ENDL();
-        if(wifi.dev){
+        if(code!=44)wifi_load(code==50?2:code==46);
+        SAY(radio_status());ENDL();
+        if(mt_pci){
+            SAY("MT7921 PCIe");
+            if(mt_probed){SAY(" | revision ");HEX(mt_rev,2);}
+            ENDL();
+        }
+        if(mt_usb_count()){SAY("MT7921U | controllers ");DEC(mt_usb_count());ENDL();}
+        if(quz.dev){
+            SAY("Intel QuZ | API 77 | networks ");DEC(wlan.count);ENDL();
+            if(quz.ip){SAY("Wireless IPv4 ");HEX(quz.ip,8);ENDL();}
+        }else if(wifi.dev){
             SAY("Intel 8265 | HW ");HEX(wifi.rev,8);SAY(" RF ");HEX(wifi.rf,8);
             SAY(wifi.blocked?" | RF blocked":"");ENDL();
             SAY("Firmware ");SAY(wifi.verified?"API 36 verified":"not verified");
@@ -234,7 +274,17 @@ __attribute__((cold)) int lab_board(unsigned code,unsigned char *dst,unsigned ca
         ENDL();
         SAY("Cache line ");DEC(CACHE_LINE);SAY(" B | worker reply ");DEC(sizeof(Worker));SAY(" B");ENDL();break;
     case 5:rtc_report(r);break;
-    case 6:board_report(r);break;
+    case 6:
+        if(perf.update.magic==LAB_UPDATE_MAGIC){
+            if(dell_session.phase){
+                SAY("DellBoot1 ");DEC(dell_session.phase);SAY(" ");
+                for(int j=0;j<16;j++)HEX(dell_session.id[j],2);
+                ENDL();
+            }
+            SAY("LabUpdate1 ");DEC(perf.update.slot);SAY(" ");HEX(perf.update.crc,8);
+            SAY(" ");DEC(perf.trial);ENDL();
+        }
+        board_report(r);break;
     case 7:sensors_report(r);break;
     case 8:watch_report(r);break;
     case 9:sata_report(r);break;

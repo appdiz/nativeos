@@ -27,7 +27,7 @@ int usb_flush(unsigned i){
     if(!s||!s->writable||!xlock(s))return 0;
     int ok=xmedia(i)==s;
     if(ok&&s->cache!=2){ // Only WCE=0 explicitly permits skipping the flush.
-        int rc=bot_request(s,0x35,0,0,NULL);
+        int rc=bot_request(s,s->cache==3?0x91:0x35,0,0,NULL);
         if(!rc)bot_sense(s);
         ok=rc==1&&!s->retiring;
     }

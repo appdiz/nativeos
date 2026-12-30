@@ -6,6 +6,7 @@
 #define PANEL_TEST
 #include "ui/panel.h"
 #include "drivers/wifi/networks.h"
+#include "drivers/wifi/linux_ids.h"
 static Panel panel;
 static void desktop_key(unsigned,unsigned);
 static unsigned tick=10000,media,opened,entry;
@@ -35,7 +36,21 @@ static unsigned long long ui_ms(void){return tick;}
 static int ui_diagnostic(unsigned code,unsigned char *b,unsigned cap){assert(!desk.borrowed);return snprintf((char*)b,cap,"Device report %u",code);}
 static int ui_frequency(unsigned n){assert(!desk.borrowed);desk.last_target=n;return 1;}
 static int scan_requests;
-static void wifi_load(int start){assert(!desk.borrowed&&start==WIFI_UI_SCAN);scan_requests++;}
+static void wifi_load(int start){assert(!desk.borrowed);if(start==WIFI_UI_SCAN)scan_requests++;}
+static int radio_busy,join_requests;
+static int ui_wifi_can_join(void){return 1;}
+static int ui_wifi_busy(void){return radio_busy;}
+static void ui_wifi_stop(void){radio_busy=0;}
+static int ui_wifi_profile(const char *master,int forget){
+    assert(!strcmp(master,"aaaaaaaaaaaa"));
+    return forget?1:(radio_busy=1);
+}
+static int ui_wifi_join(const char name[33],const char password[64],const char *master){
+    if(master)assert(!strcmp(master,"aaaaaaaaaaaa"));
+    assert(!desk.borrowed&&!strcmp(name,"home")&&!strcmp(password,"aaaaaaaa"));
+    join_requests++;
+    return radio_busy=1;
+}
 static const char *ui_wifi_status(void){return "No supported radio";}
 static void ui_metrics(void){assert(!desk.borrowed);desk.last_target=3100;copy_text(desk.time,10,"14:36");}
 static int ui_keys(char *out){(void)out;return 0;}

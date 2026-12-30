@@ -18,6 +18,7 @@ static UINT32 get32(const UINT8 *p){
     return (UINT32)p[0]<<24|(UINT32)p[1]<<16|(UINT32)p[2]<<8|p[3];
 }
 static int bot_sense(XSlot *s){s->sense=sense;return 1;}
+static int sync16;
 static int bot_request(XSlot *s,UINT8 op,UINT32 sector,unsigned n,UINT8 *data){
     (void)sector;
     switch(op){
@@ -26,12 +27,21 @@ static int bot_request(XSlot *s,UINT8 op,UINT32 sector,unsigned n,UINT8 *data){
         if(sense==0xffff)s->retiring=1;
         return 0;
     case 0x25:assert(n==8);data[3]=7;data[6]=2;return 1;
-    case 0x1a:assert(n==4);data[0]=3;data[2]=128;return 1;
+    case 0x35:return 0;
+    case 0x91:return sync16;
+    case 0x1a:if(sync16){data[0]=3;return 1;}assert(n==4);data[0]=3;data[2]=128;return 1;
     default:assert(0);return -1;
     }
 }
 #include "drivers/usb/storage_probe.h"
 int main(void){
+    XSlot test={0};
+    sync16=1;sense=0x052000;
+    assert(xprotection(&test)&&test.writable&&test.cache==3);
+    sync16=0;
+    UINT8 pages[]={9,0,0,0,1,1,0,8,1,0};
+    assert(xcache_off(pages,sizeof pages)&&!xcache_off(pages,9));
+    pages[9]=4;assert(!xcache_off(pages,sizeof pages));
     for(unsigned mode=0;mode<4;mode++){
         XSlot s={0};
         inquiry=attempt=0;

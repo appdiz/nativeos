@@ -69,7 +69,8 @@ static void desktop_tray(void){
     if(!(desk.locks&1))str(853,889,15,DESK_DIM,"NAV");
     if(desk.locks&4)str(945,889,15,DESK_ACCENT,"SCROLL");
     if(panel.identify)str(710,889,15,DESK_ACCENT,"Identified");
-    if(panel.mbps)str(1034,889,15,DESK_DIM,panel.mbps==1000?"1 Gbps":"Ethernet");
+    if(panel.phase==NET_ONLINE&&!panel.mbps)str(1034,889,15,DESK_DIM,"Wi-Fi");
+    else if(panel.mbps)str(1034,889,15,DESK_DIM,panel.mbps==1000?"1 Gbps":"Ethernet");
     network_icon(TRAY_BG);
     ui_ip(value);
     label(1171,889,1334,15,TRAY_INK,value);

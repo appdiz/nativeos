@@ -177,9 +177,7 @@ static int sta_select(const UINT8 *name,UINTN size,const UINT8 *pmk){
     sta.ip.xid=seed[1];sta_clear(seed,sizeof seed);
     if(pmk){cp(sta.keys.pmk,pmk,32);sta.keyed=1;}
     cp((UINT8 *)sta.name,name,size);sta.phase=STA_FIND;
-    wifi_load(WIFI_SCAN);
+    iwl_load(WIFI_SCAN);
     if(!wifi.scanning)sta_stop(wifi.status);
     return wifi.scanning;
 }
-int lab_wifi_select(const UINT8 *name,UINTN size){return sta_select(name,size,NULL);}
-int lab_wifi_join(const UINT8 *name,UINTN size,const UINT8 *pmk){return sta_select(name,size,pmk);}

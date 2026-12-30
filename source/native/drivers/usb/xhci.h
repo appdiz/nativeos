@@ -2,6 +2,7 @@
 // debounces connections and frees device DMA only after Disable Slot.
 static void desktop_key(unsigned,unsigned);
 #include "keyboard.h"
+#include "../wifi/linux_ids.h"
 #include "config.h"
 #include "hid.h"
 #include "../../core/dma.h"
@@ -15,13 +16,16 @@ typedef struct XCompletion XCompletion;
 typedef struct XSlot {
     XHost *host;
     struct UsbAudio *audio;
-    unsigned diag,slot,port,speed,vid,pid,cls,protocol,in,out,ready,keys;
+    unsigned diag,slot,port,speed,vid,pid,wifi_usb,cls,protocol,in,out,ready,keys;
     UINT64 capacity;
     UINT32 sector_size,tag;
     unsigned phase,sense,stalls,writable,ejected,protection,cache,mode;
     unsigned failed_io,failed_phase,failed_lba,failed_result,writes,slowest;
     UINT8 *input,*output,*data;
     XRing ep0,rx,tx;
+    MtEndpoints mt_ports;
+    XRing mt_ring[8];
+    unsigned mt_chip,mt_rev,mt_started;
     UINT64 pending,probe_due;
     unsigned probe_tries,storage_probe;
     unsigned retiring,packet,route,tt,ports,changes,waiting;
@@ -249,11 +253,17 @@ static void xinput_event(XHost *hc,UINT64 ptr,unsigned slot,unsigned ep,unsigned
 // Enumeration runs only on attachment. Keep it out of the hot event path.
 static __attribute__((cold)) void xbind(XHost *,unsigned,unsigned,unsigned,unsigned,unsigned);
 #include "hub.h"
+#include "../wifi/mt7921/usb.h"
 static __attribute__((cold)) int xconfigure(XSlot *s){
     UINT8 *a=s->data;
     if(!xctrl(s,0x680,0x200,0,9)||a[0]!=9||a[1]!=2)return 0;
     unsigned n=u16le(a+2),cfg=a[5];
     if(n<18||n>4096||!cfg||!xctrl(s,0x680,0x200,0,n))return 0;
+    s->wifi_usb=mt7921_usb(s->vid,s->pid,a,n,&s->mt_ports);
+    if(s->wifi_usb){
+        mt_usb_probe(s,cfg);
+        return 0; // Endpoints alone do not provide a connected station.
+    }
     UsbConfig config;
     if(!usb_config(&config,a,n,s->speed,s->route))return 0;
     UsbInterface f=config.function;
@@ -383,6 +393,7 @@ static void xdetach(XHost *hc,unsigned index){
     xslot_stop(s,1);
     if(id){hc->dcbaa[id]=0;fence();}
     if(s->audio)for(unsigned in=0;in<2;in++)pages_put((UINTN)s->audio->stream[in].pipe.dma);
+    for(unsigned j=0;j<8;j++)if(s->mt_ring[j].p)pages_put((UINTN)s->mt_ring[j].p);
     pages_put((UINTN)s->input);
     pages_put((UINTN)s->data);pages_put((UINTN)s->ep0.p);
     pages_put((UINTN)s->rx.p);pages_put((UINTN)s->tx.p);

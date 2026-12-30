@@ -1,5 +1,6 @@
 // Composition order for the firmware and the host fixtures.
 #include "platform/profile.h"
+#include "../../input_prefs.h"
 #ifdef NATIVE_PORTABLE
 extern int portable_live(void);
 enum { UI_FREQ_CONTROL=0 };

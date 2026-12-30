@@ -14,12 +14,32 @@ static int draw_settings(Bounds b){
     }
     y=body.y;
     switch(desk.section){
+    case SEC_MOUSE:case SEC_KEYBOARD:{
+        static const char *names[]={"Pointer speed","Acceleration","Invert scroll","Primary button","Double click","Layout","Repeat delay","Repeat rate","Startup Num Lock"};
+        static const char *values[][3]={{"Slow","Normal","Fast"},{"Off","On"},{"Off","On"},{"Left","Right"},{"250 ms","400 ms","550 ms"},{"English US","ABNT2"},{"200 ms","400 ms","600 ms"},{"15 Hz","30 Hz","45 Hz"},{"Off","On"}};
+        int mouse=desk.section==SEC_MOUSE,n=input_rows();
+        for(int i=0;i<=n;i++){
+            int j=i+(mouse?0:5);
+            if(i==control_row%(n+1))box(x,y-3,body.w,30,DESK_SEL);
+            prop(x+6,y,end,i==n?"Restore defaults":names[j],i==n?"Enter":values[j][controls[j]]);
+            y+=33;
+        }
+        if(mouse){
+            number(append_text(number(v,panel.mx)," x "),panel.my);
+            prop(x,y,end,"Pointer position",v);
+        }else{
+            number(v,control_key);prop(x,y,end,"Last HID key",v);
+            prop(x,y+32,end,"Caps Lock",desk.locks&LOCK_CAPS?"On":"Off");
+        }
+        statusbar(b,control_note?control_note:"Up / Down  Select    Left / Right  Change    Tab  Sections");
+        return 1;
+    }
     case SEC_SOUND:
         if(!draw_sound(body))return 0;
         break;
     case SEC_WIFI:
         if(!draw_wireless(body))return 0;
-        append_text(number(v,wlan.count)," networks     Enter  Scan     Up / Down  Select     Tab  Sections     Offline");
+        append_text(number(v,wlan.count)," networks     R  Scan     Up / Down  Select     Enter  Connect     Tab  Sections");
         statusbar(b,v);
         return 1;
     case SEC_SYSTEM:

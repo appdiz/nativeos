@@ -3,6 +3,7 @@
 extern void ws_disable(void);
 static unsigned has_wdat;
 static const UINT8 *boot_fadt;
+static const UINT8 *boot_dmar;
 static UINT8 reset_value;
 static int acpi_valid(const UINT8 *b,UINT32 n){
     if(!b||n<20||n>1024*1024)return 0;
@@ -24,6 +25,7 @@ static void reset_prepare(EFI_SYSTEM_TABLE *sys){
         if(n<44||(n-36)%8||!acpi_valid(x,n))return;
         for(UINT32 k=36;k<n;k+=8){
             const UINT8 *f=(const UINT8*)(UINTN)u64le(x+k);
+            if(f&&eq(f,(const UINT8*)"DMAR",4))boot_dmar=f;
             if(f&&eq(f,(const UINT8*)"WDAT",4)&&acpi_valid(f,u32le(f+4)))has_wdat=1;
             if(!f||!eq(f,(const UINT8*)"FACP",4))continue;
             UINT32 len=u32le(f+4);
@@ -35,7 +37,7 @@ static void reset_prepare(EFI_SYSTEM_TABLE *sys){
         }
     }
 }
-int lab_can_reboot(void){return reset_value!=0;}
+int lab_can_reboot(void){return reset_value!=0||(RT&&RT->ResetSystem);}
 // The first accepted request owns the transition. Once the desktop closes,
 // every subsequent phase keeps new requests fenced, including on failure.
 enum { POWER_CLOSING=1,POWER_POSTED,POWER_WAITING,POWER_EXPIRED,POWER_FAILED };
@@ -105,6 +107,12 @@ static void power_handoff(void){
         return;
     }
     note("Restarting   /   ACPI reset");
+    if(!reset_value){
+        int irq=firmware_enter();
+        RT->ResetSystem(EfiResetCold,EFI_SUCCESS,0,NULL);
+        firmware_leave(irq);
+        power_failed("Reset failed. Power cycle.");return;
+    }
     __asm__ volatile("outb %0,%w1"::"a"(reset_value),"d"(0xb2):"memory");
 #endif
     if(!timer_after_ms(500,&power_response))power_failed("Reset failed. Power cycle.");

@@ -21,7 +21,7 @@ typedef struct {
 typedef struct {
     unsigned controller,port,route,vid,pid,cls,protocol,ready,ejected,ports,speed,diag,mount,writable;
     uint64_t capacity;
-    unsigned interval_us,report_rate;
+    unsigned interval_us,report_rate,wifi_usb;
     const char *format;
 } UsbInfo;
 static unsigned hw_pci_count(void);
@@ -38,6 +38,7 @@ static const char *device_usb_type(UsbInfo u){
     if(u.cls==1)return "USB audio";
     if(u.cls==9)return "Hub";
     if(u.cls==8)return "Storage";
+    if(u.wifi_usb)return "MediaTek MT7921U";
     return "USB device";
 }
 static char *device_port(char *out,UsbInfo u){

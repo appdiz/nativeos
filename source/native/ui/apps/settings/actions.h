@@ -1,3 +1,23 @@
+static int control_row,control_key;
+static int input_page(void){return desk.section==SEC_MOUSE||desk.section==SEC_KEYBOARD;}
+static int input_rows(void){return desk.section==SEC_MOUSE?5:4;}
+static void change_control(int row,int delta){
+    int base=desk.section==SEC_MOUSE?0:5;
+    if(row<0||row>input_rows())return;
+    control_row=row;
+    if(row==input_rows()){
+        static const unsigned char defaults[]={1,0,0,0,1,0,1,1,1};
+        for(int i=base;i<base+row;i++)controls[i]=defaults[i];
+    }else{
+        int i=base+row,n=control_max[i]+1;
+        controls[i]=(controls[i]+delta+n)%n;
+    }
+    control_note="Session only";
+#ifdef LAB_INPUT_STORAGE
+    if(paired_usb)control_note=queue_controls()?"Save pending / next boot":"Could not queue save";
+#endif
+    desk.dirty=1;
+}
 enum { OPEN_MONITOR, WALL_ALPINE, WALL_SOLID, TOGGLE_CLOCK, SCREEN_SAVER, OPEN_FILES,
        OPEN_DEVICES, CPU_MONITOR, CPU_DOWN, CPU_UP, CPU_MAX };
 // Keyboard shortcuts, pointer targets and labels share a single action list.
@@ -26,12 +46,13 @@ static Bounds settings_body(Bounds b){
 static void settings_visit(int n,int history){
     if(desk.section==SEC_DISPLAY&&timing.remaining)return;
     if(!history&&(n<0||n>=SECTIONS||n==desk.section))return;
+    wireless_cancel();
     about.next=0;
     if(n>=0){
         if(n==SEC_ABOUT&&!history)about.offset=0;
         desk.last_section=history<0?-1:desk.section;
         desk.next_section=history<0?desk.section:-1;
-        desk.section=n;
+        desk.section=n;control_row=control_key=0;
     }
     sound_action(desk.section==SEC_SOUND?SOUND_OPEN:SOUND_CLOSE,0,0);
     device_sync();
@@ -82,6 +103,7 @@ static int settings_wheel(Bounds b,int wheel,int x){
     return 1;
 }
 static int settings_close(void){
+    wireless_cancel();
     if(desk.section==SEC_DISPLAY&&timing.remaining){
         mode_confirm(0);
         if(timing.remaining)return 0;
@@ -101,6 +123,16 @@ static void settings_key(int key,int mods){
         display_key(key,mods);return;
     }
     if((mods&KEY_REPEAT)&&desk.section==SEC_CPU&&(key==HID_RIGHT||key==HID_LEFT||key==HID_M))return;
+    if(desk.section==SEC_WIFI&&prompt_wifi.name[0]&&wireless_key(key,mods))return;
+    if(input_page()&&!(mods&MOD_SHORTCUT)){
+        control_key=key;desk.dirty=1;
+        int n=input_rows()+1;
+        if(key==HID_UP||key==HID_DOWN){control_row=(control_row+(key==HID_UP?n-1:1))%n;return;}
+        if(key==HID_LEFT||key==HID_RIGHT||key==HID_ENTER){
+            if(!(mods&KEY_REPEAT))change_control(control_row%n,key==HID_LEFT?-1:1);
+            return;
+        }
+    }
     if(key==HID_ESC){win_action(APP_SETTINGS,WIN_CLOSE);return;}
     if(desk.section==SEC_DEVICES&&!(mods&(MOD_ALT|MOD_CTRL))){
         if(key==HID_S&&!(mods&(KEY_REPEAT|MOD_SHORTCUT))){store_focus(device_package());return;}
@@ -163,6 +195,11 @@ static void settings_click(Bounds b,int x,int y){
     if(desk.section==SEC_DISPLAY){
         if(display_click(body,x,y))return;
         body=display_controls(body,1);
+    }
+    if(input_page()){
+        if(y>=body.y&&x>=body.x&&x<body.x+body.w)
+            change_control((y-body.y)/33,x<body.x+body.w/2?-1:1);
+        return;
     }
     if(desk.section==SEC_WIFI){wireless_click(body,x,y);return;}
     if(desk.section==SEC_SOUND){sound_click(body,x,y);return;}
